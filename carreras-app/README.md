@@ -19,6 +19,18 @@ Stack: Cloudflare Worker + D1 (SQLite) + Hono. Correo con Resend. WhatsApp con l
 - Tarifa orientativa en «Mi cuenta» (bajada de bandera, € por km, mínimo). Sugiere el importe; el precio final lo decides tú. Opcionalmente se muestra al cliente.
 - En local, el simulador no tiene salida a internet en algunos entornos: `node scripts/geo-dev-proxy.mjs` y `GEO_BASE=http://127.0.0.1:8798` en `.dev.vars`.
 
+## Copias de seguridad
+1. **Automática cada lunes** (mismo cron que los recordatorios): copia completa en el KV `carreras-copias`. Se guardan las 8 últimas.
+2. **Manual:** Perfil → Copias de seguridad → «Descargar copia ahora» (guárdala fuera: Drive o correo) o «Crear copia».
+3. **Time Travel de D1** (incluido por Cloudflare): `npx wrangler d1 time-travel info carreras` y `restore` a un momento concreto.
+
+Restaurar una copia descargada (borra los datos actuales de esas tablas y cierra todas las sesiones):
+```
+node scripts/restaurar.mjs carreras-copia-AAAA-MM-DD.json > restaurar.sql
+npx wrangler d1 execute carreras --remote --file restaurar.sql
+```
+La copia incluye datos personales y las contraseñas cifradas: trátala como un documento confidencial.
+
 ## Puesta en marcha (una vez)
 1. `cd carreras-app && npm install`
 2. `npx wrangler login`

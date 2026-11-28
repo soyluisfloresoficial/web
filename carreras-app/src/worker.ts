@@ -12,6 +12,7 @@ type Env = {
   WHATSAPP_TEMPLATE?: string;
   REMINDER_DAYS?: string;
   GEO_BASE?: string;
+  COPIAS?: KVNamespace;
 };
 type User = {
   id: string; email: string; name: string; phone: string | null; role: "admin" | "client";
@@ -684,7 +685,7 @@ app.put("/api/profile/avatar", async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ""));
   if (!m) return err(c, "Imagen no válida (JPG, PNG o WebP)");
-  if (m[2].length > 300_000) return err(c, "La imagen es demasiado grande");
+  if (m[2].length > 90_000) return err(c, "La imagen es demasiado grande");
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT INTO avatars(user_id,mime,data,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET mime=excluded.mime,data=excluded.data,updated_at=excluded.updated_at").bind(u.id, m[1], m[2], now()),
     c.env.DB.prepare("UPDATE users SET avatar_v=avatar_v+1 WHERE id=?").bind(u.id),
@@ -760,6 +761,48 @@ app.get("/api/admin/upcoming", async (c) => {
   return c.json({ items: r.results.map((t) => ({ ...t, pending_cents: t.amount_cents - t.paid_cents })) });
 });
 
+// ---- Copias de seguridad: instantánea completa en JSON (sin sesiones ni intentos de acceso)
+const BACKUP_TABLES = ["users", "avatars", "settings", "trips", "payments", "allocations", "trip_requests", "expenses", "saved_places", "notifications", "invites"];
+const BACKUP_KEEP = 8;
+async function snapshot(db: D1Database) {
+  const tables: Record<string, unknown[]> = {};
+  for (const t of BACKUP_TABLES) tables[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results;
+  const migs = (await db.prepare("SELECT name FROM d1_migrations ORDER BY id").all<{ name: string }>().catch(() => ({ results: [] as { name: string }[] }))).results.map((r) => r.name);
+  return { app: "carreras", version: 1, created_at: now(), migrations: migs, counts: Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])), tables };
+}
+async function saveBackup(env: Env) {
+  if (!env.COPIAS) return null;
+  const snap = await snapshot(env.DB);
+  const key = `copia-${snap.created_at.replace(/[:.]/g, "-")}`;
+  const body = JSON.stringify(snap);
+  await env.COPIAS.put(key, body, { metadata: { created_at: snap.created_at, bytes: body.length, counts: snap.counts } });
+  const list = (await env.COPIAS.list({ prefix: "copia-" })).keys.map((k) => k.name).sort();
+  for (const old of list.slice(0, Math.max(0, list.length - BACKUP_KEEP))) await env.COPIAS.delete(old);
+  return { key, bytes: body.length, counts: snap.counts };
+}
+const dlHeaders = (name: string) => ({ "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" });
+app.get("/api/admin/backups", async (c) => {
+  if (!c.env.COPIAS) return c.json({ items: [], enabled: false });
+  const r = await c.env.COPIAS.list({ prefix: "copia-" });
+  return c.json({ enabled: true, items: r.keys.map((k) => ({ key: k.name, ...(k.metadata as object) })).sort((a, b) => b.key.localeCompare(a.key)) });
+});
+app.post("/api/admin/backups", async (c) => {
+  const r = await saveBackup(c.env);
+  if (!r) return err(c, "El almacén de copias no está configurado", 501);
+  return c.json(r);
+});
+app.get("/api/admin/backups/now", async (c) => {
+  const snap = await snapshot(c.env.DB);
+  return new Response(JSON.stringify(snap, null, 1), { headers: dlHeaders(`carreras-copia-${today()}.json`) });
+});
+app.get("/api/admin/backups/:key", async (c) => {
+  const key = c.req.param("key");
+  if (!c.env.COPIAS || !/^copia-[\w-]+$/.test(key)) return err(c, "No encontrada", 404);
+  const body = await c.env.COPIAS.get(key);
+  if (!body) return err(c, "No encontrada", 404);
+  return new Response(body, { headers: dlHeaders(`carreras-${key}.json`) });
+});
+
 // ---- Admin: lugares frecuentes (autocompletar)
 app.get("/api/admin/places", async (c) => {
   const r = await c.env.DB.prepare(
@@ -829,5 +872,5 @@ async function weeklyReminders(env: Env, ctx: Ctx) {
 
 export default {
   fetch: app.fetch,
-  scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => ctx.waitUntil(weeklyReminders(env, ctx)),
+  scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => ctx.waitUntil(Promise.all([weeklyReminders(env, ctx), saveBackup(env).catch((e) => console.error("copia", e))])),
 };

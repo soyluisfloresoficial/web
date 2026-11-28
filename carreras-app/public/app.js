@@ -211,7 +211,7 @@ function resizeImage(file, size = 320) {
       const s0 = Math.min(img.width, img.height), cv = document.createElement("canvas");
       cv.width = cv.height = size;
       cv.getContext("2d").drawImage(img, (img.width - s0) / 2, (img.height - s0) / 2, s0, s0, 0, 0, size, size);
-      URL.revokeObjectURL(url); res(cv.toDataURL("image/jpeg", 0.85));
+      URL.revokeObjectURL(url); res(cv.toDataURL("image/jpeg", 0.8));
     };
     img.onerror = () => rej(new Error("No pude leer la imagen"));
     img.src = url;
@@ -252,6 +252,10 @@ async function perfilView(v) {
       <label class="check"><input type="checkbox" name="show_estimate" ${st.show_estimate ? "checked" : ""}>Mostrar el precio orientativo al cliente al pedir</label>
       <button class="ghost block" style="margin-top:10px">${ic("check")}Guardar tarifa</button></form>` : ""}
 
+    ${admin ? `<div class="sec"><h2>Copias de seguridad</h2><span class="mut">Automáticas cada lunes</span></div>
+    <div class="card" id="bk"><p class="mut" style="margin:0 0 10px">Guarda las 8 últimas copias. Descarga una de vez en cuando y guárdala fuera (Drive, correo): es tu copia externa.</p>
+      <div class="two"><a class="btn acc" href="/api/admin/backups/now" download>${ic("download")}Descargar copia ahora</a><button class="ghost" id="bknew">${ic("check")}Crear copia</button></div>
+      <div id="bklist" style="margin-top:8px"></div></div>` : ""}
     <div class="sec"><h2>Seguridad</h2></div>
     <form class="card" id="pw"><label class="f">Contraseña actual</label><input name="current" type="password" autocomplete="current-password" required>
       <label class="f">Nueva contraseña (mínimo 10 caracteres)</label><input name="next" type="password" minlength="10" autocomplete="new-password" required>
@@ -282,6 +286,17 @@ async function perfilView(v) {
   v.querySelector("#biz")?.addEventListener("submit", guard(async (e) => { e.preventDefault(); await api("/admin/business", "PUT", formData(e.target)); toast("Datos del negocio guardados"); }));
   v.querySelector("#tar")?.addEventListener("submit", guard(async (e) => { e.preventDefault(); const b = formData(e.target); b.show_estimate = !!b.show_estimate; S.settings = await api("/admin/settings", "PUT", b); toast("Tarifa guardada"); }));
   v.querySelector("#pw").onsubmit = guard(async (e) => { e.preventDefault(); await api("/password", "POST", formData(e.target)); e.target.reset(); toast("Contraseña actualizada"); });
+  if (admin) {
+    const drawBk = async () => {
+      const r = await api("/admin/backups").catch(() => ({ items: [] }));
+      v.querySelector("#bklist").innerHTML = r.items.map((x) => `<div class="li" style="cursor:default"><div class="av" style="background:var(--info-bg);color:var(--info)">${ic("file")}</div>
+        <div class="grow"><div class="name">${new Date(x.created_at).toLocaleString("es-ES", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
+        <div class="mut">${x.counts ? `${plural(x.counts.users, "usuario", "usuarios")} · ${plural(x.counts.trips, "carrera", "carreras")} · ${plural(x.counts.payments, "pago", "pagos")}` : ""} · ${Math.max(1, Math.round((x.bytes || 0) / 1024))} KB</div></div>
+        <a class="btn ghost sm" href="/api/admin/backups/${encodeURIComponent(x.key)}" download aria-label="Descargar">${ic("download")}</a></div>`).join("") || `<div class="mut">Aún no hay copias guardadas. La primera se hace el lunes o con «Crear copia».</div>`;
+    };
+    v.querySelector("#bknew").onclick = guard(async (e) => { e.currentTarget.disabled = true; try { await api("/admin/backups", "POST", {}); toast("Copia creada"); await drawBk(); } finally { e.currentTarget && (e.currentTarget.disabled = false); } });
+    drawBk();
+  }
   v.querySelector("#baja")?.addEventListener("click", guard(async () => {
     if (!confirm("¿Pedir que se elimine tu cuenta? Te contactaré para cerrarla. Si tienes saldo pendiente, habrá que saldarlo antes.")) return;
     await api("/client/delete-request", "POST", {}); toast("Solicitud enviada");
