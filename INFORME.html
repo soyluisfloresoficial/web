@@ -654,7 +654,7 @@ footer { padding: 34px 0 60px; color: var(--suave); font-size: .86rem; border-to
       <tr><td>Desbordes horizontales</td><td>79 comprobaciones (34 en celular, 22 en tablet y 23 en computadora) en portada, servicios, funnels, guías, blog con sus 12 artículos, ROI, sobre mí y legales: ninguna página se sale de la pantalla.</td><td><span class="estado ok">Bien</span></td></tr>
       <tr><td>Estructura</td><td>Todas con un solo H1 y sin imágenes rotas. 330 imágenes: 70 llevan <code>alt</code> vacío a propósito (son decorativas) y todas tienen ancho y alto.</td><td><span class="estado ok">Bien</span></td></tr>
       <tr><td>Menú del celular</td><td>Se abre, muestra las 6 opciones, cambia a «Cerrar menú» y se cierra.</td><td><span class="estado ok">Bien</span></td></tr>
-      <tr><td>Chat de Flora</td><td>Abre en celular a pantalla casi completa con aviso de IA, micrófono y altavoz. Una sugerencia responde al instante, salen los botones de opciones, «Olvidarme» borra y «Volver a recordarme» reactiva, y se cierra.</td><td><span class="estado ok">Bien</span></td></tr>
+      <tr><td>Chat de Flora</td><td><b>28/11/2026:</b> sin IA porque Anthropic rechaza la clave; responde con las preguntas frecuentes. Abre en celular a pantalla casi completa con aviso de IA, micrófono y altavoz. Una sugerencia responde al instante, salen los botones de opciones, «Olvidarme» borra y «Volver a recordarme» reactiva, y se cierra.</td><td><span class="estado ok">Bien</span></td></tr>
       <tr><td>Formulario de la guía</td><td>Pide el correo, rechaza uno mal escrito, exige la casilla de consentimiento, tiene campo trampa anti-spam y todas las casillas tienen etiqueta.</td><td><span class="estado ok">Bien</span></td></tr>
       <tr><td>Agenda en vivo</td><td>177 horas libres del 04 al 23 de noviembre. Rechaza una reserva incompleta (400) y una suscripción sin consentimiento (400).</td><td><span class="estado ok">Bien</span></td></tr>
       <tr><td>Calculadora ROI</td><td>Recalcula al cambiar los datos (10 campos).</td><td><span class="estado ok">Bien</span></td></tr>
@@ -813,6 +813,12 @@ footer { padding: 34px 0 60px; color: var(--suave); font-size: .86rem; border-to
   <h2>Lo que se ha hecho</h2>
   <p class="intro">Resumen del historial de GitHub. Cada punto tiene su commit en <a href="https://github.com/soyluisfloresoficial/web/commits/main" target="_blank" rel="noopener">github.com/soyluisfloresoficial/web</a>.</p>
   <div class="linea">
+    <div class="hito"><div class="fecha">28 nov</div><strong>Revisión completa en vivo: 25 de 26 pruebas bien</strong>
+      <ul>
+        <li>56 páginas del sitemap con código 200, descripción e imagen para redes; 81 enlaces internos sin rotos; 35 imágenes para redes; 17 páginas de recursos con sus 17 PDF válidos.</li>
+        <li>Agenda (210 huecos y próximo hueco), voz de Flora, validación del formulario y de la guía, bloqueo de otros orígenes, cabeceras de seguridad, robots, sitemap, llms.txt, security.txt, 404 real, 301 sin barra final, www hacia la principal y Markdown para agentes: todo bien.</li>
+        <li><b>Falla el chat de Flora con IA</b>: la clave existe, pero Anthropic la rechaza. Mientras tanto el chat responde solo con las preguntas frecuentes. Lo arregla el titular en la consola de Anthropic (pendiente A0).</li>
+      </ul></div>
     <div class="hito"><div class="fecha">28 nov</div><strong>Recursos de los reels más prácticos y copys en el repositorio</strong>
       <ul>
         <li>Pedido del titular: desarrollar mejor los entregables de soyluisflores.es. Los 14 recursos de <code>video/recursos/</code> suman «Hazlo hoy en 30 minutos», un prompt o plantilla listo para copiar, un ejemplo resuelto (marcado como ficticio) y criterios para decidir. PDF regenerados en <code>public/recursos/</code>.</li>
@@ -1109,7 +1115,7 @@ footer { padding: 34px 0 60px; color: var(--suave); font-size: .86rem; border-to
   <div class="tabla-envoltura"><table>
     <thead><tr><th>Clave</th><th>Para qué</th><th>Dónde está</th><th>Estado</th></tr></thead>
     <tbody>
-      <tr><td><code>ANTHROPIC_API_KEY</code></td><td>Flora</td><td>Cloudflare → web → Variables y secretos</td><td><span class="estado ok">Funciona</span></td></tr>
+      <tr><td><code>ANTHROPIC_API_KEY</code></td><td>Flora</td><td>Cloudflare → web → Variables y secretos</td><td><span class="estado aviso">Rechazada 28/11: revisar en la consola de Anthropic</span></td></tr>
       <tr><td><code>GOOGLE_CLIENT_ID / SECRET / REFRESH_TOKEN</code></td><td>Google Calendar</td><td>Cloudflare, tipo Secreto</td><td><span class="estado ok">Funciona</span></td></tr>
       <tr><td><code>RESEND_API_KEY</code> (web)</td><td>Correos de la web</td><td>Cloudflare, tipo Secreto</td><td><span class="estado ok">Funciona</span></td></tr>
       <tr><td><code>RESEND_API_KEY</code> (panel)</td><td>Correo «Lead nuevo»</td><td>Firebase, Secret Manager</td><td><span class="estado aviso">Cambiada; falta probar (A5)</span></td></tr>
