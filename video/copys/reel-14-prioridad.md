@@ -34,6 +34,7 @@ No automatices nada en tu negocio sin antes hacer esta lista.
 5. Mide las horas que ganas y pasa a la siguiente
 
 Sígueme y comenta PRIORIDAD: te envío la plantilla para hacer tu lista.
+📥 También en soyluisflores.es/recursos
 
 #automatizacion #productividad #pymes #emprendedores
 ```
@@ -50,6 +51,7 @@ No automatices nada en tu negocio sin antes hacer esta lista.
 5. Mide las horas que ganas y pasa a la siguiente
 
 Sígueme y comenta PRIORIDAD: te envío la plantilla para hacer tu lista.
+📥 También aquí: https://soyluisflores.es/recursos/plantilla-que-automatizar-primero
 
 #automatizacion #productividad #pymes
 ```

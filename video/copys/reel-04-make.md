@@ -30,6 +30,7 @@ No elijas entre Make y n8n sin antes hacer esta cuenta.
 → Mi regla: empieza en Make y pasa a n8n cuando tus flujos crezcan
 
 Sígueme y comenta MAKE: te envío la comparativa con precios actualizados (nov 2026).
+📥 También en soyluisflores.es/recursos
 
 #make #n8n #automatizacion #nocode
 ```
@@ -44,6 +45,7 @@ No elijas entre Make y n8n sin antes hacer esta cuenta.
 → Mi regla: empieza en Make y pasa a n8n cuando tus flujos crezcan
 
 Sígueme y comenta MAKE: te envío la comparativa con precios actualizados (nov 2026).
+📥 También aquí: https://soyluisflores.es/recursos/comparativa-make-n8n
 
 #make #n8n #automatizacion
 ```

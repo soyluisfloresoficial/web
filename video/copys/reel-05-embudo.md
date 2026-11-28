@@ -36,6 +36,7 @@ También lo tienes en el enlace de mi perfil → Recursos.
 Mide cada etapa para saber dónde se pierde la gente.
 
 Sígueme y comenta EMBUDO: te envío el mapa de las 4 etapas.
+📥 También en soyluisflores.es/recursos
 
 #funneldeventas #embudodeventas #marketingdigital #ventasonline
 ```
@@ -53,6 +54,7 @@ Sígueme y comenta EMBUDO: te envío el mapa de las 4 etapas.
 Mide cada etapa para saber dónde se pierde la gente.
 
 Sígueme y comenta EMBUDO: te envío el mapa de las 4 etapas.
+📥 También aquí: https://soyluisflores.es/recursos/mapa-embudo-4-etapas
 
 #funneldeventas #embudodeventas #marketingdigital
 ```

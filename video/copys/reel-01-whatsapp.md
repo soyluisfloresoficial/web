@@ -34,6 +34,7 @@ Un agente de IA en WhatsApp:
 → Agenda citas en tu calendario
 
 Sígueme y comenta WHATSAPP: te envío la guía para crear el tuyo.
+📥 También en soyluisflores.es/recursos
 
 #agentesIA #whatsappbusiness #automatizacion #pymes
 ```
@@ -50,6 +51,7 @@ Un agente de IA en WhatsApp:
 → Agenda citas en tu calendario
 
 Sígueme y comenta WHATSAPP: te envío la guía para crear el tuyo.
+📥 También aquí: https://soyluisflores.es/recursos/guia-agente-whatsapp
 
 #agentesia #whatsappbusiness #automatizacion
 ```

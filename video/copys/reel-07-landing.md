@@ -36,6 +36,7 @@ La regla de una landing que convierte:
 → Un evento de conversión para medir
 
 Sígueme y comenta LANDING: te envío la plantilla de estructura.
+📥 También en soyluisflores.es/recursos
 
 #landingpage #conversion #marketingdigital #emprendedores
 ```
@@ -53,6 +54,7 @@ La regla de una landing que convierte:
 → Un evento de conversión para medir
 
 Sígueme y comenta LANDING: te envío la plantilla de estructura.
+📥 También aquí: https://soyluisflores.es/recursos/plantilla-landing
 
 #landingpage #conversion #marketingdigital
 ```

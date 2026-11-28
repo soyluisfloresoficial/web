@@ -36,6 +36,7 @@ Los 5 números que deberías ver cada lunes:
 5. Cobrado vs pendiente
 
 Sígueme y comenta PANEL: te envío la plantilla.
+📥 También en soyluisflores.es/recursos
 
 #dashboard #kpi #gestiondenegocios #emprendedores
 ```
@@ -53,6 +54,7 @@ Los 5 números que deberías ver cada lunes:
 5. Cobrado vs pendiente
 
 Sígueme y comenta PANEL: te envío la plantilla.
+📥 También aquí: https://soyluisflores.es/recursos/plantilla-dashboard-5-numeros
 
 #dashboard #kpi #gestiondenegocios
 ```

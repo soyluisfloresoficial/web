@@ -32,6 +32,7 @@ Si pudieras saber quién te va a comprar antes de levantar el teléfono, ¿cuán
 → Los tibios entran en un seguimiento automático
 
 Sígueme y comenta FILTRO: te envío las 12 preguntas que uso para cualificar.
+📥 También en soyluisflores.es/recursos
 
 #ventas #agentesIA #leads #automatizacion
 ```
@@ -47,6 +48,7 @@ Si pudieras saber quién te va a comprar antes de levantar el teléfono, ¿cuán
 → Los tibios entran en un seguimiento automático
 
 Sígueme y comenta FILTRO: te envío las 12 preguntas que uso para cualificar.
+📥 También aquí: https://soyluisflores.es/recursos/preguntas-cualificar-leads
 
 #ventas #agentesia #leads
 ```

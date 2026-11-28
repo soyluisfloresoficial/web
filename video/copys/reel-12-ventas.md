@@ -34,6 +34,7 @@ Si no lo sabes, necesitas un tablero de ventas:
 → Total por etapa a la vista
 
 Sígueme y comenta VENTAS: te envío la plantilla en Airtable.
+📥 También en soyluisflores.es/recursos
 
 #ventas #airtable #crm #gestiondeventas
 ```
@@ -50,6 +51,7 @@ Si no lo sabes, necesitas un tablero de ventas:
 → Total por etapa a la vista
 
 Sígueme y comenta VENTAS: te envío la plantilla en Airtable.
+📥 También aquí: https://soyluisflores.es/recursos/plantilla-tablero-ventas
 
 #ventas #airtable #crm
 ```

@@ -54,7 +54,7 @@ Un formulario que crea el contacto en el CRM, envía un correo de bienvenida, av
 > Calcula el consumo mensual en Make (créditos = pasos × ejecuciones) y en n8n (ejecuciones).
 > Con los precios que te paso de cada plan [PEGA LOS PRECIOS ACTUALES], dime qué plan necesito en cada herramienta, cuánto pagaría al mes y en qué punto me conviene cambiar.
 
-## Cómo decidir
+## Cuándo usar cada una
 
 - Make: empiezas, quieres algo visual y tus flujos son cortos.
 - n8n Cloud: flujos largos o mucho volumen.

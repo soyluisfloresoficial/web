@@ -36,6 +36,7 @@ Un agente de voz con IA:
 → Avisa siempre de que es una IA
 
 Sígueme y comenta LLAMADAS: te envío cómo funciona paso a paso.
+📥 También en soyluisflores.es/recursos
 
 #agentedevoz #inteligenciaartificial #atencionalcliente #pymes
 ```
@@ -53,6 +54,7 @@ Un agente de voz con IA:
 → Avisa siempre de que es una IA
 
 Sígueme y comenta LLAMADAS: te envío cómo funciona paso a paso.
+📥 También aquí: https://soyluisflores.es/recursos/guia-agente-voz
 
 #agentedevoz #inteligenciaartificial #atencionalcliente
 ```

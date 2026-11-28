@@ -32,6 +32,7 @@ También lo tienes en el enlace de mi perfil → Recursos.
 → Al pagar, se marca como cobrada y te llega el aviso
 
 Sígueme y comenta COBROS: te envío el flujo completo.
+📥 También en soyluisflores.es/recursos
 
 #facturacion #stripe #automatizacion #autonomos
 ```
@@ -47,6 +48,7 @@ Sígueme y comenta COBROS: te envío el flujo completo.
 → Al pagar, se marca como cobrada y te llega el aviso
 
 Sígueme y comenta COBROS: te envío el flujo completo.
+📥 También aquí: https://soyluisflores.es/recursos/flujo-cobros-stripe
 
 #facturacion #stripe #automatizacion
 ```

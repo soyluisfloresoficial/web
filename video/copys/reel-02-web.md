@@ -34,6 +34,7 @@ No rediseñes tu web sin antes ver esto.
 5. El formulario termina en nada
 
 Sígueme y comenta WEB: te envío el checklist de 25 puntos para revisar la tuya en 10 minutos.
+📥 También en soyluisflores.es/recursos
 
 #diseñoweb #paginaweb #marketingdigital #emprendedores
 ```
@@ -50,6 +51,7 @@ No rediseñes tu web sin antes ver esto.
 5. El formulario termina en nada
 
 Sígueme y comenta WEB: te envío el checklist de 25 puntos para revisar la tuya en 10 minutos.
+📥 También aquí: https://soyluisflores.es/recursos/checklist-web
 
 #diseñoweb #paginaweb #marketingdigital
 ```

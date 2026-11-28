@@ -38,6 +38,7 @@ Los 4 correos que deberían llegar:
 Un objetivo por correo y siempre con baja.
 
 Sígueme y comenta CORREOS: te envío la secuencia lista para copiar.
+📥 También en soyluisflores.es/recursos
 
 #emailmarketing #leadmagnet #automatizacion #marketingdigital
 ```
@@ -56,6 +57,7 @@ Los 4 correos que deberían llegar:
 Un objetivo por correo y siempre con baja.
 
 Sígueme y comenta CORREOS: te envío la secuencia lista para copiar.
+📥 También aquí: https://soyluisflores.es/recursos/secuencia-4-correos
 
 #emailmarketing #leadmagnet #automatizacion
 ```

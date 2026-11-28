@@ -34,6 +34,7 @@ Imagínate grabar una sola vez… y tener contenido para toda la semana.
 5. Lo programo en una tarde
 
 Sígueme y comenta CONTENIDO: te envío los prompts que uso.
+📥 También en soyluisflores.es/recursos
 
 #contenidoconIA #marketingdecontenidos #inteligenciaartificial #emprendedores
 ```
@@ -50,6 +51,7 @@ Imagínate grabar una sola vez… y tener contenido para toda la semana.
 5. Lo programo en una tarde
 
 Sígueme y comenta CONTENIDO: te envío los prompts que uso.
+📥 También aquí: https://soyluisflores.es/recursos/prompts-contenido-1-a-10
 
 #contenidoconia #marketingdecontenidos #inteligenciaartificial
 ```

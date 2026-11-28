@@ -34,6 +34,7 @@ Lo que cambia con un CRM conectado:
 → Sabes a quién llamar hoy
 
 Sígueme y comenta CRM: te envío la guía para montarlo en una semana.
+📥 También en soyluisflores.es/recursos
 
 #crm #whatsappbusiness #ventas #automatizacion
 ```
@@ -50,6 +51,7 @@ Lo que cambia con un CRM conectado:
 → Sabes a quién llamar hoy
 
 Sígueme y comenta CRM: te envío la guía para montarlo en una semana.
+📥 También aquí: https://soyluisflores.es/recursos/guia-crm-whatsapp
 
 #crm #whatsappbusiness #ventas
 ```
