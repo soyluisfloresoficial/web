@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import { FILES } from "./static";
+import { FILES, BUILD } from "./static";
 
 type Env = {
   DB: D1Database;
@@ -63,6 +63,27 @@ app.use("/api/*", async (c, next) => {
   if (["POST", "PATCH", "PUT", "DELETE"].includes(c.req.method) && !(c.req.header("content-type") || "").includes("application/json"))
     return err(c, "Content-Type inválido", 415);
   await next();
+});
+
+// ---- Registro de cambios: toda escritura correcta de un usuario con sesión queda anotada (sin contraseñas ni imágenes)
+const AUDIT_SKIP = /^\/api\/(login|logout|setup|invite|notifications|drv\/location|password)/;
+app.use("/api/*", async (c, next) => {
+  const m = c.req.method;
+  if (m === "GET" || AUDIT_SKIP.test(c.req.path)) return next();
+  let detail = "";
+  try {
+    const b = (await c.req.raw.clone().json()) as Record<string, unknown>;
+    for (const k of ["password", "current", "next", "data", "token", "password2"]) delete b[k];
+    detail = JSON.stringify(b).slice(0, 400);
+  } catch { /* sin cuerpo */ }
+  await next();
+  const u = c.get("user");
+  if (!u || c.res.status >= 300) return;
+  const parts = c.req.path.split("/").filter(Boolean);
+  const id = parts.find((x) => /^[0-9a-f-]{36}$/.test(x)) || null;
+  const action = `${m} ${c.req.path.replace(/[0-9a-f-]{36}/g, ":id")}`;
+  c.executionCtx.waitUntil(c.env.DB.prepare("INSERT INTO audit(at,user_id,user_name,action,entity,entity_id,detail) VALUES(?,?,?,?,?,?,?)")
+    .bind(now(), u.id, u.name, action, parts[2] || parts[1] || null, id, detail || null).run().catch(() => null));
 });
 
 const auth = async (c: C, next: () => Promise<void>) => {
@@ -203,7 +224,7 @@ app.post("/api/notifications/read", async (c) => {
 });
 
 // ---- Consultas compartidas
-const TRIP_SQL = `SELECT t.id,t.client_id,t.trip_date,t.trip_time,t.driver_id,t.status,t.status_at,(SELECT name FROM users WHERE id=t.driver_id) driver_name,t.pickup,t.pickup_lat,t.pickup_lng,t.dropoff_lat,t.dropoff_lng,t.dropoff,t.amount_cents,t.notes,
+const TRIP_SQL = `SELECT t.id,t.client_id,t.trip_date,t.trip_time,t.driver_id,t.status,t.status_at,t.rating,t.rating_note,(SELECT name FROM users WHERE id=t.driver_id) driver_name,t.pickup,t.pickup_lat,t.pickup_lng,t.dropoff_lat,t.dropoff_lng,t.dropoff,t.amount_cents,t.notes,
   COALESCE((SELECT SUM(a.amount_cents) FROM allocations a WHERE a.trip_id=t.id),0) paid_cents,
   (SELECT MAX(p.pay_date) FROM allocations a JOIN payments p ON p.id=a.payment_id WHERE a.trip_id=t.id) last_pay_date
   FROM trips t`;
@@ -224,7 +245,7 @@ async function listTrips(db: D1Database, clientId: string | null, status: string
 }
 async function listPayments(db: D1Database, clientId: string) {
   return (await db.prepare(
-    `SELECT p.id,p.pay_date,p.amount_cents,p.method,p.note,
+    `SELECT p.id,p.pay_date,p.amount_cents,p.method,p.note,p.receipt_no,
        (SELECT GROUP_CONCAT(t.trip_date||' · '||t.pickup||' → '||t.dropoff, ' | ') FROM allocations a JOIN trips t ON t.id=a.trip_id WHERE a.payment_id=p.id) applied_to
      FROM payments p WHERE p.client_id=? ORDER BY p.pay_date DESC, p.created_at DESC LIMIT 1000`
   ).bind(clientId).all()).results;
@@ -435,7 +456,7 @@ async function registerPayment(c: C, b: Record<string, unknown>, receivedBy: str
   const totalPending = pendSel.reduce((s, t) => s + t.pending_cents, 0);
   if (amount > totalPending) return err(c, `El pago (${eur(amount)}) supera lo pendiente (${eur(totalPending)})`);
   const pid = crypto.randomUUID();
-  const stmts = [c.env.DB.prepare("INSERT INTO payments(id,client_id,pay_date,amount_cents,method,note,created_at,received_by) VALUES(?,?,?,?,?,?,?,?)").bind(pid, cl.id, pay_date, amount, method, note, now(), receivedBy)];
+  const stmts = [c.env.DB.prepare("INSERT INTO payments(id,client_id,pay_date,amount_cents,method,note,created_at,received_by,receipt_no) VALUES(?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(receipt_no),0)+1 FROM payments))").bind(pid, cl.id, pay_date, amount, method, note, now(), receivedBy)];
   let left = amount;
   for (const t of pendSel) {
     if (left <= 0) break;
@@ -446,7 +467,8 @@ async function registerPayment(c: C, b: Record<string, unknown>, receivedBy: str
   await c.env.DB.batch(stmts);
   if (b.notify !== false) {
     const t = await clientTotals(c.env.DB, cl.id);
-    await notify(c.env, c.executionCtx, cl, "Pago recibido", `Hemos registrado tu pago de ${eur(amount)} (${method}) del ${pay_date}. Saldo pendiente: ${eur(t.pending_cents)}.`);
+    const rn = await c.env.DB.prepare("SELECT receipt_no FROM payments WHERE id=?").bind(pid).first<{ receipt_no: number }>();
+    await notify(c.env, c.executionCtx, cl, "Pago recibido", `Hemos registrado tu pago de ${eur(amount)} (${method}) del ${pay_date}. Recibo nº ${rn?.receipt_no}. Saldo pendiente: ${eur(t.pending_cents)}.`);
   }
   return c.json({ id: pid });
 }
@@ -846,7 +868,10 @@ app.get("/api/admin/drivers", async (c) => {
        COALESCE((SELECT SUM(amount_cents) FROM trips WHERE driver_id=u.id AND trip_date LIKE ?1||'%'),0) month_charged_cents,
        COALESCE((SELECT SUM(amount_cents) FROM payments WHERE received_by=u.id AND settled_at IS NULL),0) cash_cents,
        (SELECT COUNT(*) FROM payments WHERE received_by=u.id AND settled_at IS NULL) cash_count,
-       (SELECT COUNT(*) FROM trips WHERE driver_id=u.id AND status IN ('en_camino','en_curso')) active_trips
+       (SELECT COUNT(*) FROM trips WHERE driver_id=u.id AND status IN ('en_camino','en_curso')) active_trips,
+       (SELECT ROUND(AVG(rating),1) FROM trips WHERE driver_id=u.id AND rating IS NOT NULL) rating_avg,
+       (SELECT COUNT(*) FROM trips WHERE driver_id=u.id AND rating IS NOT NULL) rating_count,
+       u.last_lat,u.last_lng,u.last_loc_at
      FROM users u WHERE u.staff='driver' ORDER BY u.name`
   ).bind(month).all();
   return c.json({ items: r.results });
@@ -912,7 +937,9 @@ app.get("/api/drv/summary", async (c) => {
        COALESCE((SELECT SUM(amount_cents) FROM trips WHERE driver_id=?1 AND trip_date LIKE ?3||'%'),0) month_charged_cents,
        COALESCE((SELECT SUM(amount_cents) FROM payments WHERE received_by=?1 AND settled_at IS NULL),0) cash_cents,
        (SELECT COUNT(*) FROM payments WHERE received_by=?1 AND settled_at IS NULL) cash_count,
-       (SELECT COUNT(*) FROM trip_requests WHERE status='pending') open_requests`
+       (SELECT COUNT(*) FROM trip_requests WHERE status='pending') open_requests,
+       (SELECT ROUND(AVG(rating),1) FROM trips WHERE driver_id=?1 AND rating IS NOT NULL) rating_avg,
+       (SELECT COUNT(*) FROM trips WHERE driver_id=?1 AND rating IS NOT NULL) rating_count`
   ).bind(u.id, today(), month).first<Record<string, number>>();
   return c.json({ ...r, ...me, earnings_cents: Math.round(((r!.month_charged_cents || 0) * (me!.commission_pct || 0)) / 100) });
 });
@@ -938,6 +965,10 @@ app.post("/api/drv/trips/:id/status", async (c) => {
   const t = await c.env.DB.prepare("SELECT * FROM trips WHERE id=? AND driver_id=?").bind(c.req.param("id"), u.id).first<Record<string, string>>();
   if (!t) return err(c, "Carrera no encontrada", 404);
   await c.env.DB.prepare("UPDATE trips SET status=?, status_at=? WHERE id=?").bind(st, now(), t.id).run();
+  if (st === "completada") {
+    const more = await c.env.DB.prepare("SELECT 1 FROM trips WHERE driver_id=? AND status IN ('en_camino','en_curso') LIMIT 1").bind(u.id).first();
+    if (!more) await c.env.DB.prepare("UPDATE users SET last_lat=NULL,last_lng=NULL,last_loc_at=NULL WHERE id=?").bind(u.id).run();
+  }
   const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=?").bind(t.client_id).first<Target>();
   if (cl && STATUS_MSG[st]) {
     const d = await driverInfo(c.env.DB, u.id);
@@ -1010,7 +1041,119 @@ app.get("/api/client/active", async (c) => {
   if (!t) return c.json({ trip: null });
   const d = await driverInfo(c.env.DB, (t.driver_id as string) || null);
   const av = t.driver_id ? await c.env.DB.prepare("SELECT avatar_v FROM users WHERE id=?").bind(t.driver_id).first<{ avatar_v: number }>() : null;
-  return c.json({ trip: t, driver: d ? { ...d, id: t.driver_id, avatar_v: av?.avatar_v || 0 } : null });
+  let live = null;
+  if (t.driver_id && (t.status === "en_camino" || t.status === "en_curso")) {
+    const l = await c.env.DB.prepare("SELECT last_lat,last_lng,last_loc_at FROM users WHERE id=?").bind(t.driver_id).first<{ last_lat: number | null; last_lng: number | null; last_loc_at: string | null }>();
+    if (l?.last_lat != null && l.last_loc_at && Date.now() - Date.parse(l.last_loc_at) < 3 * 60e3) {
+      const target = t.status === "en_camino" ? [t.pickup_lat, t.pickup_lng] : [t.dropoff_lat, t.dropoff_lng];
+      let eta = null;
+      if (target[0] != null && target[1] != null) {
+        const R = 6371, r = (x: number) => (x * Math.PI) / 180, la1 = l.last_lat, lo1 = l.last_lng!, la2 = Number(target[0]), lo2 = Number(target[1]);
+        const h = Math.sin(r(la2 - la1) / 2) ** 2 + Math.cos(r(la1)) * Math.cos(r(la2)) * Math.sin(r(lo2 - lo1) / 2) ** 2;
+        const km = 2 * R * Math.asin(Math.sqrt(h)) * 1.3;
+        eta = Math.max(1, Math.round((km / 30) * 60));
+      }
+      live = { lat: l.last_lat, lng: l.last_lng, at: l.last_loc_at, eta_min: eta };
+    }
+  }
+  return c.json({ trip: t, driver: d ? { ...d, id: t.driver_id, avatar_v: av?.avatar_v || 0 } : null, live });
+});
+
+// ================= SEGUIMIENTO, JORNADA, VALORACIONES, RECIBOS, REGISTRO Y SALUD =================
+// Ubicación del conductor: solo se acepta si tiene una carrera en camino o en curso
+app.post("/api/drv/location", async (c) => {
+  const u = c.get("user"), b = await c.req.json().catch(() => ({}));
+  const lat = coord(b.lat, 90), lng = coord(b.lng, 180);
+  if (lat === null || lng === null) return err(c, "Ubicación inválida");
+  const busy = await c.env.DB.prepare("SELECT 1 FROM trips WHERE driver_id=? AND status IN ('en_camino','en_curso') LIMIT 1").bind(u.id).first();
+  if (!busy) { await c.env.DB.prepare("UPDATE users SET last_lat=NULL,last_lng=NULL,last_loc_at=NULL WHERE id=?").bind(u.id).run(); return c.json({ tracking: false }); }
+  await c.env.DB.prepare("UPDATE users SET last_lat=?,last_lng=?,last_loc_at=? WHERE id=?").bind(lat, lng, now(), u.id).run();
+  return c.json({ tracking: true });
+});
+// Cierre de jornada del conductor
+async function daySummary(db: D1Database, driverId: string, day: string) {
+  return db.prepare(
+    `SELECT (SELECT COUNT(*) FROM trips WHERE driver_id=?1 AND trip_date=?2 AND status='completada') trips,
+       COALESCE((SELECT SUM(amount_cents) FROM trips WHERE driver_id=?1 AND trip_date=?2 AND status='completada'),0) charged_cents,
+       COALESCE((SELECT SUM(amount_cents) FROM payments WHERE received_by=?1 AND pay_date=?2),0) collected_cents,
+       COALESCE((SELECT SUM(amount_cents) FROM payments WHERE received_by=?1 AND settled_at IS NULL),0) cash_cents,
+       COALESCE((SELECT SUM(amount_cents) FROM expenses WHERE driver_id=?1 AND exp_date=?2),0) expenses_cents,
+       (SELECT COUNT(*) FROM trips WHERE driver_id=?1 AND trip_date=?2 AND status<>'completada') open_trips,
+       (SELECT created_at FROM day_closes WHERE driver_id=?1 AND day=?2 ORDER BY created_at DESC LIMIT 1) closed_at`
+  ).bind(driverId, day).first<Record<string, number | string | null>>();
+}
+app.get("/api/drv/day", async (c) => c.json(await daySummary(c.env.DB, c.get("user").id, today())));
+app.post("/api/drv/day/close", async (c) => {
+  const u = c.get("user"), b = await c.req.json().catch(() => ({}));
+  const s = (await daySummary(c.env.DB, u.id, today()))!;
+  const note = str(b.note, 300) || null;
+  await c.env.DB.prepare("INSERT INTO day_closes(id,driver_id,day,trips,charged_cents,cash_cents,expenses_cents,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
+    .bind(crypto.randomUUID(), u.id, today(), s.trips, s.charged_cents, s.cash_cents, s.expenses_cents, note, now()).run();
+  await c.env.DB.prepare("UPDATE users SET available=0,last_lat=NULL,last_lng=NULL,last_loc_at=NULL WHERE id=?").bind(u.id).run();
+  for (const a of await admins(c.env.DB))
+    await notify(c.env, c.executionCtx, a, `Cierre de jornada · ${u.name}`, `${s.trips} carreras (${eur(Number(s.charged_cents))}). Cobrado hoy ${eur(Number(s.collected_cents))}. Gastos ${eur(Number(s.expenses_cents))}. Efectivo por entregar: ${eur(Number(s.cash_cents))}.${note ? " Nota: " + note : ""}`);
+  return c.json({ ok: true });
+});
+app.get("/api/admin/drivers/:id/closes", async (c) => {
+  const r = await c.env.DB.prepare("SELECT day,trips,charged_cents,cash_cents,expenses_cents,note,created_at FROM day_closes WHERE driver_id=? ORDER BY created_at DESC LIMIT 10").bind(c.req.param("id")).all();
+  return c.json({ items: r.results });
+});
+// Valoración del cliente (una vez, solo sus carreras finalizadas)
+app.post("/api/client/trips/:id/rate", async (c) => {
+  const u = c.get("user"), b = await c.req.json().catch(() => ({}));
+  const stars = Math.round(Number(b.stars));
+  if (!(stars >= 1 && stars <= 5)) return err(c, "Elige de 1 a 5 estrellas");
+  const r = await c.env.DB.prepare("UPDATE trips SET rating=?,rating_note=?,rated_at=? WHERE id=? AND client_id=? AND status='completada' AND rating IS NULL").bind(stars, str(b.note, 300) || null, now(), c.req.param("id"), u.id).run();
+  if (!r.meta.changes) return err(c, "Esta carrera no se puede valorar", 409);
+  const t = await c.env.DB.prepare("SELECT driver_id,pickup,dropoff FROM trips WHERE id=?").bind(c.req.param("id")).first<{ driver_id: string | null; pickup: string; dropoff: string }>();
+  const msg = `${u.name}: ${"★".repeat(stars)}${"☆".repeat(5 - stars)} (${t?.pickup} → ${t?.dropoff})${b.note ? " · “" + str(b.note, 300) + "”" : ""}`;
+  for (const a of await admins(c.env.DB)) await notify(c.env, c.executionCtx, a, "Nueva valoración", msg);
+  if (t?.driver_id) {
+    const d = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,0 notify_whatsapp FROM users WHERE id=? AND staff='driver'").bind(t.driver_id).first<Target>();
+    if (d) await notify(c.env, c.executionCtx, d, "Te valoraron una carrera", msg);
+  }
+  return c.json({ ok: true });
+});
+app.get("/api/client/to-rate", async (c) => {
+  const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const r = await c.env.DB.prepare("SELECT t.id,t.trip_date,t.pickup,t.dropoff,(SELECT name FROM users WHERE id=t.driver_id) driver_name FROM trips t WHERE t.client_id=? AND t.status='completada' AND t.rating IS NULL AND t.trip_date>=? AND t.driver_id IS NOT NULL ORDER BY t.trip_date DESC LIMIT 3").bind(c.get("user").id, since).all();
+  return c.json({ items: r.results });
+});
+// Recibo de pago imprimible
+app.use("/api/receipt/*", auth as never);
+app.get("/api/receipt/:id", async (c) => {
+  const u = c.get("user");
+  const p = await c.env.DB.prepare("SELECT p.*, u.name client_name, u.email client_email FROM payments p JOIN users u ON u.id=p.client_id WHERE p.id=?").bind(c.req.param("id")).first<Record<string, string | number>>();
+  if (!p || (u.role === "client" && p.client_id !== u.id) || (u.role === "driver" && p.received_by !== u.id)) return err(c, "Recibo no encontrado", 404);
+  const biz = await getBusiness(c.env.DB);
+  const owner = await c.env.DB.prepare("SELECT name FROM users WHERE role='admin' AND staff IS NULL ORDER BY created_at LIMIT 1").first<{ name: string }>();
+  const by = p.received_by ? await c.env.DB.prepare("SELECT name FROM users WHERE id=?").bind(p.received_by).first<{ name: string }>() : null;
+  const applied = (await c.env.DB.prepare("SELECT t.trip_date,t.pickup,t.dropoff,a.amount_cents FROM allocations a JOIN trips t ON t.id=a.trip_id WHERE a.payment_id=? ORDER BY t.trip_date").bind(p.id).all<{ trip_date: string; pickup: string; dropoff: string; amount_cents: number }>()).results;
+  const pend = (await clientTotals(c.env.DB, String(p.client_id))).pending_cents;
+  const fd = (d: unknown) => String(d ?? "").split("-").reverse().join("/");
+  const e = (x: unknown) => String(x ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Recibo nº ${p.receipt_no}</title>
+<style>body{font:14px/1.5 system-ui,sans-serif;color:#0B1220;max-width:640px;margin:24px auto;padding:0 18px}.hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #F5B400;padding-bottom:12px}h1{font-size:22px;margin:0}.mut{color:#667085}.amt{font-size:34px;font-weight:800;margin:18px 0 4px}table{width:100%;border-collapse:collapse;margin-top:10px}td,th{border-bottom:1px solid #E6E9F0;padding:7px 4px;text-align:left}th{font-size:11px;text-transform:uppercase;color:#667085}.n{text-align:right;white-space:nowrap}.box{background:#F3F5F9;border-radius:12px;padding:12px;margin-top:16px}button{margin-top:22px;width:100%;padding:12px;border:0;border-radius:10px;background:#0B1B33;color:#fff;font:inherit;font-weight:700}@media print{button{display:none}}</style></head><body>
+<div class="hd"><div><h1>Recibo de pago</h1><div class="mut">${e(biz.biz_name || owner?.name || "")}</div></div><div style="text-align:right"><b>Nº ${String(p.receipt_no).padStart(5, "0")}</b><div class="mut">${fd(p.pay_date)}</div></div></div>
+<p>Recibí de <b>${e(p.client_name)}</b> la cantidad de:</p><div class="amt">${eur(Number(p.amount_cents))}</div>
+<div class="mut">Forma de pago: ${e(p.method)}${by ? ` · Cobrado por ${e(by.name)}` : ""}${p.note ? ` · ${e(p.note)}` : ""}</div>
+${applied.length ? `<table><tr><th>Carrera</th><th>Trayecto</th><th class="n">Aplicado</th></tr>${applied.map((a) => `<tr><td>${fd(a.trip_date)}</td><td>${e(a.pickup)} → ${e(a.dropoff)}</td><td class="n">${eur(a.amount_cents)}</td></tr>`).join("")}</table>` : ""}
+<div class="box">Saldo pendiente a día de hoy: <b>${eur(pend)}</b></div>
+<p class="mut" style="font-size:12px;margin-top:18px">Documento emitido el ${new Date().toLocaleDateString("es-ES")} desde la app de carreras. No es una factura.</p>
+<button onclick="print()">Imprimir o guardar PDF</button></body></html>`;
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+});
+// Registro de cambios (admin)
+app.get("/api/admin/audit", async (c) => {
+  const r = await c.env.DB.prepare("SELECT at,user_name,action,entity,entity_id,detail FROM audit ORDER BY id DESC LIMIT 150").all();
+  return c.json({ items: r.results });
+});
+// Salud: lo consulta el script de publicación tras cada despliegue
+app.get("/api/health", async (c) => {
+  try {
+    const r = await c.env.DB.prepare("SELECT (SELECT COUNT(*) FROM d1_migrations) migrations").first<{ migrations: number }>();
+    return c.json({ ok: true, build: BUILD, migrations: r?.migrations ?? 0, time: now() });
+  } catch (e) { return c.json({ ok: false, build: BUILD, error: "db" }, 503); }
 });
 
 // ---- Admin: lugares frecuentes (autocompletar)

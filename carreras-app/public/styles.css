@@ -299,3 +299,19 @@ textarea{font:inherit;resize:vertical;min-height:70px}
 .steps .on{color:var(--ink)}.steps .on i{background:linear-gradient(90deg,var(--acc),#FF9F1A)}
 .drvrow{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .chip.warn svg.i,.chip.info svg.i{width:13px;height:13px}
+
+/* Seguimiento, valoraciones y registro */
+.eta{display:flex;gap:8px;align-items:center;margin-top:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--acc) 16%,var(--card));font-size:.9rem}
+.eta svg.i{color:var(--warn)}
+.carpin{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:var(--acc);border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.carpin svg.i{width:18px;height:18px}
+.trackbar{position:relative;z-index:1;display:flex;align-items:center;gap:8px;margin-top:10px;font-size:.8rem;font-weight:700;background:rgba(18,167,112,.25);border:1px solid rgba(61,213,152,.5);border-radius:10px;padding:6px 10px}
+.trackbar.off{background:rgba(229,55,43,.25);border-color:rgba(255,107,95,.5)}
+.trackbar svg.i{width:15px;height:15px}
+.card.rate{border:2px solid color-mix(in srgb,var(--acc) 50%,var(--line))}
+.stars{display:flex;gap:6px;margin:10px 0}
+.stars button{background:var(--soft);color:var(--line);font-size:1.7rem;padding:4px 10px;border:1px solid var(--line);border-radius:12px;line-height:1}
+.stars button.on{color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--card))}
+.rnote{margin-top:4px}
+.bigstar{font-size:2rem;color:var(--acc)}
+.audit{max-height:60vh;overflow:auto}

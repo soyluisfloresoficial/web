@@ -272,7 +272,8 @@ async function perfilView(v) {
     ${admin || driver ? "" : `<div class="sec"><h2>Tus datos</h2></div>
     <div class="card"><p class="mut" style="margin:0 0 10px">Puedes descargar todo lo que guardo de ti o pedir que elimine tu cuenta.</p>
       <div class="two"><a class="btn ghost" href="/api/client/export" download>${ic("download")}Descargar mis datos</a><button class="danger" id="baja">${ic("trash")}Pedir la baja</button></div></div>`}
-    <div class="mut" style="text-align:center;margin:16px 0 6px">Cuenta creada el ${fdate(String(p.created_at).slice(0, 10))}</div>
+    ${admin ? `<button class="ghost block" id="audit" style="margin-top:14px">${ic("file")}Registro de cambios</button>` : ""}
+    <div class="mut" style="text-align:center;margin:16px 0 6px">Cuenta creada el ${fdate(String(p.created_at).slice(0, 10))} · <span id="ver"></span></div>
     <button class="danger block" id="out">${ic("logout")}Cerrar sesión</button>`;
   const foto = v.querySelector("#foto");
   v.querySelector("#fotob").onclick = () => foto.click();
@@ -311,6 +312,24 @@ async function perfilView(v) {
     await api("/client/delete-request", "POST", {}); toast("Solicitud enviada");
   }));
   v.querySelector("#out").onclick = guard(async () => { await api("/logout", "POST", {}); S.me = null; render(); });
+  fetch("/api/health").then((r) => r.json()).then((h) => { const el = v.querySelector("#ver"); if (el) el.textContent = "versión " + h.build; }).catch(() => {});
+  v.querySelector("#audit")?.addEventListener("click", guard(auditModal));
+}
+const AUDIT_LABEL = [
+  [/POST \/api\/admin\/trips$|POST \/api\/drv\/trips$/, "Registró una carrera"], [/PATCH \/api\/admin\/trips/, "Editó una carrera"], [/DELETE \/api\/(admin|drv)\/trips/, "Borró o canceló una carrera"],
+  [/\/trips\/:id\/status/, "Cambió el estado de una carrera"], [/POST \/api\/(admin|drv)\/payments/, "Registró un pago"], [/DELETE \/api\/admin\/payments/, "Anuló un pago"],
+  [/\/requests\/:id\/accept/, "Aceptó una solicitud"], [/\/requests\/:id\/reject/, "Rechazó una solicitud"], [/POST \/api\/client\/requests$/, "Pidió una carrera"], [/requests\/:id\/cancel/, "Canceló su solicitud"],
+  [/POST \/api\/admin\/clients$/, "Creó un cliente"], [/PATCH \/api\/admin\/clients/, "Editó un cliente"], [/clients\/:id\/password/, "Cambió la contraseña de un cliente"], [/\/invite$/, "Generó un enlace de acceso"],
+  [/POST \/api\/admin\/drivers$/, "Creó un conductor"], [/PATCH \/api\/admin\/drivers/, "Editó un conductor"], [/\/settle$/, "Liquidó la caja de un conductor"], [/day\/close/, "Cerró su jornada"],
+  [/expenses/, "Registró o borró un gasto"], [/\/rate$/, "Valoró una carrera"], [/settings|business/, "Cambió la configuración"], [/profile/, "Cambió su perfil"], [/backups/, "Creó una copia de seguridad"], [/places/, "Guardó o quitó un lugar"],
+];
+const auditLabel = (a) => (AUDIT_LABEL.find(([re]) => re.test(a)) || [null, a])[1];
+async function auditModal() {
+  const r = await api("/admin/audit");
+  modal(`<h2>Registro de cambios</h2><p class="mut" style="margin:2px 0 8px">Las 150 últimas acciones de todos los usuarios.</p>
+    <div class="audit">${r.items.map((x) => `<div class="li" style="cursor:default"><div class="grow"><div class="name">${esc(auditLabel(x.action))}</div>
+      <div class="mut">${esc(x.user_name || "")} · ${new Date(x.at).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+      ${x.detail && x.detail !== "{}" ? `<div class="mut" style="font-size:.74rem;word-break:break-word">${esc(x.detail.slice(0, 160))}</div>` : ""}</div></div>`).join("") || empty("file", "Sin registros todavía")}</div>`);
 }
 
 // ---------- Componentes
@@ -345,7 +364,8 @@ const payItem = (p, admin) => `<div class="li" style="cursor:default"><div class
   <div class="grow"><div class="name">${eur(p.amount_cents)} <span class="mut" style="font-weight:600">· ${esc(p.method)}</span></div>
   <div class="mut">${fdate(p.pay_date)}${p.note ? " · " + esc(p.note) : ""}</div>
   ${p.applied_to ? `<div class="mut" style="font-size:.78rem">Aplicado a: ${esc(p.applied_to).replace(/\d{4}-\d{2}-\d{2}/g, (d) => fdate(d)).replace(/ \| /g, "; ")}</div>` : ""}</div>
-  ${admin ? `<button class="danger sm" data-delpay="${p.id}">Anular</button>` : ""}</div>`;
+  <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><a class="btn ghost sm" href="/api/receipt/${p.id}" target="_blank" rel="noopener">${ic("file")}Recibo${p.receipt_no ? " " + p.receipt_no : ""}</a>
+  ${admin ? `<button class="danger sm" data-delpay="${p.id}">Anular</button>` : ""}</div></div>`;
 function seg(options, cur, cb) {
   const el = document.createElement("div");
   el.className = "seg";
@@ -398,17 +418,21 @@ function activeTripCard(a) {
   return `<div class="card live-trip ${t.status}"><div class="row"><div class="grow"><span class="mut">${fdateS(t.trip_date)}${t.trip_time ? " · " + esc(t.trip_time) : ""}</span><b style="display:block;font-size:1.08rem">${title}</b></div>${svcChip(t)}</div>
     <div class="steps">${["Confirmada", "En camino", "Recogido", "Finalizada"].map((l, k) => `<div class="${k <= i ? "on" : ""}"><i></i><span>${l}</span></div>`).join("")}</div>
     <div class="route" style="margin-top:6px"><div class="rail"><i></i><s></s><u></u></div><div class="pl"><small>Recogida</small>${esc(t.pickup)}</div><div class="price"><div class="amt">${eur(t.amount_cents)}</div></div><div class="pl"><small>Destino</small>${esc(t.dropoff)}</div></div>
+    ${a.live ? `<div class="eta">${ic("nav")}<span>${a.live.eta_min ? `Llega en <b>~${a.live.eta_min} min</b>` : "Conductor en ruta"} · posición actualizada a las ${new Date(a.live.at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div><div class="minimap" id="livemap"></div>` : ""}
     ${d ? `<div class="row drvrow">${avatar(d.name, "", d.id, d.avatar_v)}<div class="grow"><b>${esc(d.name)}</b><div class="mut">${esc(d.vehicle || "")}${d.plate ? ` · <b class="plate">${esc(d.plate)}</b>` : ""}</div></div>${ph ? `<a class="btn ghost sm" href="tel:+${ph}" aria-label="Llamar">${ic("phone")}</a>` : ""}</div>` : `<div class="mut" style="margin-top:10px">Aún sin conductor asignado.</div>`}
   </div>`;
 }
 async function clienteInicio(v) {
-  const [s, t, rq, dr, act] = await Promise.all([api("/client/summary"), api("/client/trips?status=pending"), api("/client/requests"), api("/driver").catch(() => null), api("/client/active").catch(() => null)]);
+  const [s, t, rq, dr, act, tr] = await Promise.all([api("/client/summary"), api("/client/trips?status=pending"), api("/client/requests"), api("/driver").catch(() => null), api("/client/active").catch(() => null), api("/client/to-rate").catch(() => ({ items: [] }))]);
   const pendReq = rq.items.filter((r) => r.status === "pending");
   v.innerHTML = `<div class="hero"><div class="lbl">${ic("wallet")}Saldo pendiente</div><div class="big">${bigEur(s.pending_cents)}</div>
     <div class="sub">${s.pending_cents > 0 ? plural(t.items.length, "carrera por pagar", "carreras por pagar") : "Estás al día. Gracias."}</div>
     <div class="row"><div><span>Total carreras</span><b>${eur(s.charged_cents)}</b></div><div><span>Pagado</span><b>${eur(s.paid_cents)}</b></div><div><span>Pendiente</span><b>${eur(s.pending_cents)}</b></div></div>
     <div class="acts"><button class="acc sm" id="pedir">${ic("plus")}Pedir carrera</button><button class="glass sm" id="pdf">${ic("download")}Estado de cuenta</button></div></div>
     ${activeTripCard(act)}
+    ${tr.items.map((x) => `<div class="card rate" data-rate="${x.id}"><b>¿Qué tal tu carrera del ${fdateS(x.trip_date)}?</b><div class="mut">${esc(x.pickup)} → ${esc(x.dropoff)}${x.driver_name ? " · con " + esc(x.driver_name) : ""}</div>
+      <div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-s="${n}" aria-label="${n} estrellas">★</button>`).join("")}</div>
+      <input class="rnote" placeholder="Comentario (opcional)" maxlength="300"><button class="acc block rsend" style="margin-top:8px" disabled>${ic("send")}Enviar valoración</button></div>`).join("")}
     <div class="sec"><h2>Tu resumen</h2><span class="mut" id="livebar"></span></div>
     <div class="card">
       <div class="row" style="justify-content:space-between"><span class="mut">Pagado del total</span><b>${s.charged_cents ? Math.round((s.paid_cents / s.charged_cents) * 100) : 100}%</b></div>
@@ -429,6 +453,27 @@ async function clienteInicio(v) {
     <div class="card">${t.items.map((x) => tripCard(x, { repeat: true })).join("") || empty("check", "Nada pendiente", "Todas tus carreras están pagadas.")}</div>`;
   bindRepeat(v, t.items); bindCopy(v);
   v.querySelector("#pedir").onclick = () => go("pedir");
+  v.querySelectorAll(".card.rate").forEach((card) => {
+    let stars = 0;
+    card.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { stars = +b.dataset.s; card.querySelectorAll("[data-s]").forEach((x) => x.classList.toggle("on", +x.dataset.s <= stars)); card.querySelector(".rsend").disabled = false; }));
+    card.querySelector(".rsend").onclick = guard(async () => { await api(`/client/trips/${card.dataset.rate}/rate`, "POST", { stars, note: card.querySelector(".rnote").value }); toast("Gracias por tu valoración"); card.remove(); });
+  });
+  if (act && act.live && act.trip) {
+    loadLeaflet().then(() => {
+      const el = v.querySelector("#livemap"); if (!el) return;
+      const t0 = act.trip, me = [act.live.lat, act.live.lng];
+      const tgt = t0.status === "en_camino" ? [t0.pickup_lat, t0.pickup_lng] : [t0.dropoff_lat, t0.dropoff_lng];
+      const map = L.map(el, { zoomControl: false, scrollWheelZoom: false }); tiles(map);
+      L.marker(me, { icon: L.divIcon({ className: "", html: `<div class="carpin">${ic("car")}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] }) }).addTo(map);
+      const pts = [me];
+      if (hasC(tgt[0], tgt[1])) { L.marker(tgt, { icon: pinIcon(t0.status === "en_camino" ? "a" : "b") }).addTo(map); pts.push(tgt); }
+      setTimeout(() => { map.invalidateSize(); pts.length > 1 ? map.fitBounds(pts, { padding: [36, 36], maxZoom: 16 }) : map.setView(me, 15); }, 200);
+    });
+  }
+  if (act && act.trip && (act.trip.status === "en_camino" || act.trip.status === "en_curso")) {
+    clearTimeout(clienteInicio.t);
+    clienteInicio.t = setTimeout(() => { if (S.tab === "inicio" && !document.hidden && !document.querySelector(".modal")) { const y = scrollY; render(true).then(() => scrollTo(0, y)); } }, 15000);
+  }
   v.querySelector("#all")?.addEventListener("click", () => { cStatus = "all"; go("carreras"); });
   v.querySelector("#pdf").onclick = guard(async () => {
     const [all, pays] = await Promise.all([api("/client/trips"), api("/client/payments")]);
@@ -699,7 +744,7 @@ async function adminConductores(v) {
     <div class="card flush">${r.items.map((d) => `<div class="li" data-d="${d.id}">${avatar(d.name, "", d.id, d.avatar_v)}
       <div class="grow"><div class="name">${esc(d.name)} ${!d.active ? `<span class="chip n">Inactivo</span>` : !d.pass_set ? `<span class="chip info">Sin activar</span>` : d.available ? `<span class="chip ok">Disponible</span>` : `<span class="chip n">No disponible</span>`}${d.active_trips ? ` <span class="chip warn">${ic("car")}En servicio</span>` : ""}</div>
       <div class="mut">${esc([d.driver_vehicle, d.driver_plate].filter(Boolean).join(" · ") || d.phone || d.email)}</div>
-      <div class="mut">${plural(d.month_trips, "carrera", "carreras")} este mes · ${eur(d.month_charged_cents)}${d.commission_pct ? ` · comisión ${d.commission_pct}%` : ""}</div></div>
+      <div class="mut">${plural(d.month_trips, "carrera", "carreras")} este mes · ${eur(d.month_charged_cents)}${d.commission_pct ? ` · comisión ${d.commission_pct}%` : ""}${d.rating_count ? ` · ★ ${String(d.rating_avg).replace(".", ",")}` : ""}</div></div>
       <div style="text-align:right"><div class="mut" style="font-size:.74rem">Caja</div><span class="amt ${d.cash_cents ? "warn" : "ok"}">${eur(d.cash_cents)}</span></div><span class="chev">${ic("chev")}</span></div>`).join("") || empty("car", "Aún no tienes conductores", "Crea uno para darle acceso a su propia app de conductor.")}</div>
     <button class="acc block" id="nd" style="margin-top:6px">${ic("plus")}Nuevo conductor</button>
     <p class="mut" style="margin-top:10px">El conductor ve solo sus carreras, las solicitudes abiertas y su caja. No ve tus finanzas, tus gastos ni la configuración.</p>`;
@@ -725,8 +770,11 @@ function driverForm() {
 }
 function driverEdit(d) {
   modal(`<div class="row" style="margin-bottom:6px">${avatar(d.name, "lg", d.id, d.avatar_v)}<div class="grow"><h2>${esc(d.name)}</h2><div class="mut">${esc(d.email)}</div></div></div>
+    ${d.rating_count ? `<div class="mut" style="margin-bottom:8px">★ ${String(d.rating_avg).replace(".", ",")} de 5 · ${plural(d.rating_count, "valoración", "valoraciones")}</div>` : ""}
+    ${d.last_loc_at && Date.now() - Date.parse(d.last_loc_at) < 180000 ? `<a class="btn ghost sm" style="margin-bottom:10px" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${d.last_lat},${d.last_lng}">${ic("crosshair")}Ver dónde está ahora</a>` : ""}
     <div class="paybox" style="background:var(--warn-bg)"><b>${ic("wallet")} Caja por liquidar: ${eur(d.cash_cents)}</b><div class="mut">${plural(d.cash_count, "cobro en su poder", "cobros en su poder")}</div><div id="cashl"></div>
       ${d.cash_cents ? `<button class="ok block" id="settle" style="margin-top:10px">${ic("check")}Marcar como entregado (${eur(d.cash_cents)})</button>` : ""}</div>
+    <div id="closes"></div>
     <form id="f"><label class="f">Nombre</label><input name="name" value="${esc(d.name)}" required>
     <label class="f">Teléfono</label><input name="phone" value="${esc(d.phone || "")}" inputmode="tel">
     <div class="two"><div><label class="f">Vehículo</label><input name="vehicle" value="${esc(d.driver_vehicle || "")}"></div><div><label class="f">Matrícula</label><input name="plate" value="${esc(d.driver_plate || "")}"></div></div>
@@ -737,6 +785,7 @@ function driverEdit(d) {
       const c = await api(`/admin/drivers/${d.id}/cash`);
       m.querySelector("#cashl").innerHTML = c.items.map((p) => `<div class="payrow"><span><small>${fdate(p.pay_date)} · ${esc(p.method)}</small>${esc(p.client_name)}</span><b>${eur(p.amount_cents)}</b></div>`).join("");
     }
+    api(`/admin/drivers/${d.id}/closes`).then((r) => { if (r.items.length) m.querySelector("#closes").innerHTML = `<label class="f">Últimos cierres de jornada</label>` + r.items.slice(0, 5).map((x) => `<div class="payrow"><span><small>${fdate(x.day)}${x.note ? " · " + esc(x.note) : ""}</small>${plural(x.trips, "carrera", "carreras")} · ${eur(x.charged_cents)}</span><b>${eur(x.cash_cents)}</b></div>`).join(""); });
     m.querySelector("#settle")?.addEventListener("click", guard(async () => {
       if (!confirm(`¿Confirmas que ${d.name} te entregó ${eur(d.cash_cents)}?`)) return;
       await api(`/admin/drivers/${d.id}/settle`, "POST", {}); m.remove(); toast("Caja liquidada"); render();
@@ -793,21 +842,60 @@ async function drvInicio(v) {
   v.innerHTML = `<div class="hero"><div class="hid" style="justify-content:space-between">
       <div class="lbl">${ic("car")}${esc([s.driver_vehicle, s.driver_plate].filter(Boolean).join(" · ") || "Tu jornada")}</div>
       <label class="switch"><input type="checkbox" id="avail" ${s.available ? "checked" : ""}><span></span><b>${s.available ? "Disponible" : "No disponible"}</b></label></div>
+    <div id="trackbar" class="trackbar" hidden>${ic("crosshair")}<span>Compartiendo tu ubicación con el cliente</span></div>
     <div class="big">${s.today_trips}<small> ${s.today_trips === 1 ? "carrera hoy" : "carreras hoy"}</small></div>
     <div class="row"><div><span>Caja por entregar</span><b>${eur(s.cash_cents)}</b></div><div><span>Este mes</span><b>${plural(s.month_trips, "carrera", "carreras")}</b></div><div><span>${s.commission_pct ? "Tus ganancias" : "Facturado mes"}</span><b>${eur(s.commission_pct ? s.earnings_cents : s.month_charged_cents)}</b></div></div></div>
     ${s.open_requests ? `<button class="card req block-card" id="goreq">${ic("inbox")}<span><b>${plural(s.open_requests, "solicitud abierta", "solicitudes abiertas")}</b><small>Tócalas para aceptar una carrera</small></span>${ic("chev")}</button>` : ""}
     <div class="sec"><h2>${main && (main.status === "en_camino" || main.status === "en_curso") ? "Carrera en servicio" : "Próxima carrera"}</h2></div>
     ${main ? drvTripCard(main, true) : `<div class="card">${empty("car", "Nada pendiente", "Cuando aceptes o te asignen una carrera aparecerá aquí.")}</div>`}
     ${active.length > 1 ? `<div class="sec"><h2>Después</h2></div>${active.filter((x) => x !== main).map((x) => drvTripCard(x, false)).join("")}` : ""}
-    ${s.cash_cents ? `<div class="sec"><h2>Mi caja</h2><span class="mut">Pendiente de entregar</span></div><div class="card flush" id="cash"></div>` : ""}`;
+    ${s.cash_cents ? `<div class="sec"><h2>Mi caja</h2><span class="mut">Pendiente de entregar</span></div><div class="card flush" id="cash"></div>` : ""}
+    ${s.rating_count ? `<div class="card" style="display:flex;align-items:center;gap:10px"><span class="bigstar">★</span><div><b>${String(s.rating_avg).replace(".", ",")} de 5</b><div class="mut">${plural(s.rating_count, "valoración", "valoraciones")} de clientes</div></div></div>` : ""}
+    <button class="ghost block" id="cerrar" style="margin-top:12px">${ic("flag")}Cerrar jornada</button>`;
   v.querySelector("#avail").onchange = guard(async (e) => { await api("/drv/me", "PATCH", { available: e.target.checked }); toast(e.target.checked ? "Ahora estás disponible" : "Ya no recibirás avisos de solicitudes"); render(); });
   v.querySelector("#goreq")?.addEventListener("click", () => go("solicitudes"));
   bindDrvTrips(v, t.items);
+  const serving = t.items.some((x) => x.status === "en_camino" || x.status === "en_curso");
+  serving ? trackStart() : trackStop();
+  v.querySelector("#cerrar").onclick = () => dayClose();
   if (s.cash_cents) {
     const c = await api("/drv/cash");
-    v.querySelector("#cash").innerHTML = c.items.map((p) => `<div class="li" style="cursor:default"><div class="av" style="background:var(--warn-bg);color:var(--warn)">${ic("euro")}</div><div class="grow"><div class="name">${esc(p.client_name)}</div><div class="mut">${fdate(p.pay_date)} · ${esc(p.method)}</div></div><span class="amt">${eur(p.amount_cents)}</span></div>`).join("");
+    v.querySelector("#cash").innerHTML = c.items.map((p) => `<div class="li" style="cursor:default"><div class="av" style="background:var(--warn-bg);color:var(--warn)">${ic("euro")}</div><div class="grow"><div class="name">${esc(p.client_name)}</div><div class="mut">${fdate(p.pay_date)} · ${esc(p.method)}</div></div><span class="amt">${eur(p.amount_cents)}</span><a class="btn ghost sm" href="/api/receipt/${p.id}" target="_blank" rel="noopener" aria-label="Recibo">${ic("file")}</a></div>`).join("");
   }
 }
+// Ubicación en vivo del conductor: solo mientras tiene una carrera en camino o en curso
+const TRACK = { id: null, last: 0 };
+function trackStart() {
+  const bar = document.getElementById("trackbar");
+  if (!navigator.geolocation) return;
+  if (bar) bar.hidden = false;
+  if (TRACK.id !== null) return;
+  TRACK.id = navigator.geolocation.watchPosition(async (p) => {
+    if (Date.now() - TRACK.last < 15000) return;
+    TRACK.last = Date.now();
+    try { const r = await api("/drv/location", "POST", { lat: p.coords.latitude, lng: p.coords.longitude }); if (!r.tracking) trackStop(); } catch { /* reintenta en la siguiente lectura */ }
+  }, () => { const b = document.getElementById("trackbar"); if (b) { b.hidden = false; b.classList.add("off"); b.querySelector("span").textContent = "Activa la ubicación para que el cliente te vea llegar"; } }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+}
+function trackStop() {
+  if (TRACK.id !== null) navigator.geolocation.clearWatch(TRACK.id);
+  TRACK.id = null;
+  const bar = document.getElementById("trackbar"); if (bar) bar.hidden = true;
+}
+async function dayClose() {
+  const d = await api("/drv/day");
+  modal(`<h2>Cerrar jornada</h2><p class="mut" style="margin:2px 0 10px">Resumen de hoy. Al cerrar, pasas a «No disponible» y el administrador recibe este resumen.</p>
+    <div class="facts" style="border:0;margin:0;padding:0">
+      <div><span>Carreras finalizadas</span><b>${d.trips}</b></div><div><span>Importe de carreras</span><b>${eur(d.charged_cents)}</b></div>
+      <div><span>Cobrado hoy</span><b>${eur(d.collected_cents)}</b></div><div><span>Gastos de hoy</span><b>${eur(d.expenses_cents)}</b></div></div>
+    <div class="paybox" style="background:var(--warn-bg);margin-top:14px"><b>${ic("wallet")} Efectivo por entregar: ${eur(d.cash_cents)}</b></div>
+    ${d.open_trips ? `<div class="card note" style="margin-top:12px">${ic("alert")}<div>Tienes ${plural(d.open_trips, "carrera sin finalizar", "carreras sin finalizar")} hoy. Revísalas antes de cerrar.</div></div>` : ""}
+    ${d.closed_at ? `<p class="mut">Ya cerraste hoy a las ${new Date(d.closed_at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}. Puedes volver a cerrar si hiciste más carreras.</p>` : ""}
+    <form id="f"><label class="f">Nota para el administrador (opcional)</label><input name="note" placeholder="Ej.: entrego la caja mañana a primera hora">
+    <button class="acc block" style="margin-top:14px">${ic("flag")}Cerrar jornada y enviar resumen</button></form>`, (m) => {
+    m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api("/drv/day/close", "POST", formData(e.target)); trackStop(); m.remove(); toast("Jornada cerrada. ¡Buen descanso!"); render(); });
+  });
+}
+
 async function drvSolicitudes(v) {
   const r = await api("/drv/requests");
   v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Solicitudes abiertas</h2><span class="mut">${plural(r.items.length, "solicitud", "solicitudes")}</span></div>

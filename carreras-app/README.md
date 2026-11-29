@@ -1,5 +1,7 @@
 # Carreras: control de carreras, cobros y fiados
 
+> **Publicar:** `npm run publicar` (nunca `wrangler deploy`). Reglas obligatorias en [`REGLAS.md`](REGLAS.md). Pruebas: `npm run verificar`.
+
 App web (PWA, móvil primero) con dos roles. **Administrador** (tú): clientes, carreras, pagos, recordatorios y CSV. **Cliente**: ve solo lo suyo (saldo, carreras con recogida y destino, pendientes/pagadas con fecha, historial de pagos, avisos).
 
 Stack: Cloudflare Worker + D1 (SQLite) + Hono. Correo con Resend. WhatsApp con la API oficial de Meta. Importes en euros, guardados en céntimos.

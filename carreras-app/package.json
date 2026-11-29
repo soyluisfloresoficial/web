@@ -4,11 +4,15 @@
   "description": "",
   "scripts": {
     "dev": "node scripts/embed.mjs && wrangler dev",
-    "deploy": "node scripts/embed.mjs && wrangler deploy",
+    "deploy": "echo \"Usa: npm run publicar (REGLAS.md)\" && exit 1",
     "check": "node scripts/embed.mjs && tsc",
     "migrate": "wrangler d1 migrations apply carreras --local",
     "migrate:remote": "wrangler d1 migrations apply carreras --remote",
-    "build": "node scripts/embed.mjs"
+    "build": "node scripts/embed.mjs",
+    "verificar": "node scripts/verificar.mjs",
+    "pruebas": "node scripts/pruebas.mjs",
+    "publicar": "node scripts/publicar.mjs",
+    "deploy:sin-controles": "node scripts/embed.mjs && wrangler deploy"
   },
   "keywords": [],
   "author": "",
