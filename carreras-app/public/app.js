@@ -69,7 +69,16 @@ const P = {
 };
 const ic = (n, extra = "") => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" ${extra}><path d="${P[n]}"/></svg>`;
 
-function toast(m) { const t = document.getElementById("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2800); }
+function toast(m, undo) {
+  const t = document.getElementById("toast");
+  t.textContent = m; t.classList.toggle("undo", !!undo);
+  if (undo) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "Deshacer";
+    b.onclick = guard(async () => { t.classList.remove("show"); b.disabled = true; await undo(); toast("Deshecho"); render(); });
+    t.appendChild(b);
+  }
+  t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), undo ? 8000 : 2800);
+}
 // ---------- Sin cobertura: el conductor puede seguir trabajando; sus acciones se guardan y se envían al volver la señal
 const QKEY = "carreras-cola", CKEY = "carreras-cache";
 const OFFLINE_OK = /^\/drv\/(trips|payments|expenses|day\/close)|^\/drv\/trips\/[^/]+\/status$/;
@@ -182,7 +191,7 @@ async function render(fromLive) {
   const admin = S.me.role === "admin";
   const driver = S.me.role === "driver";
   const tabs = admin
-    ? [["inicio", "home", "Inicio"], ["clientes", "users", "Clientes"], ["nuevo", "plus", ""], ["carreras", "car", "Carreras"], ["gastos", "receipt", "Gastos"]]
+    ? [["inicio", "home", "Inicio"], ["clientes", "users", "Clientes"], ["nuevo", "plus", ""], ["conductores", "car", "Conductores"], ["carreras", "wallet", "Carreras"], ["gastos", "receipt", "Gastos", "dsk"]]
     : driver
       ? [["inicio", "home", "Hoy"], ["solicitudes", "inbox", "Solicitudes"], ["nuevo", "plus", ""], ["carreras", "car", "Historial"], ["avisos", "bell", "Avisos"]]
       : [["inicio", "home", "Inicio"], ["carreras", "car", "Carreras"], ["pedir", "plus", ""], ["pagos", "wallet", "Pagos"], ["avisos", "bell", "Avisos"]];
@@ -191,16 +200,16 @@ async function render(fromLive) {
     ${admin ? `<button class="iconbtn" id="bell" aria-label="Avisos">${ic("bell")}${S.unread ? `<span class="dot">${S.unread}</span>` : ""}</button>` : ""}
     <button class="me-btn" id="menu" aria-label="Mi perfil">${avatar(S.me.name, "sm", S.me.id, S.me.avatar_v)}</button></header>
     <main id="view">${skeleton()}</main>
-    <nav class="bn"><div class="in">${tabs.map(([k, i, l]) => k === "nuevo" || k === "pedir"
+    <nav class="bn"><div class="in">${tabs.map(([k, i, l, extra]) => k === "nuevo" || k === "pedir"
       ? `<a href="#" data-t="${k}" class="fab" aria-label="${k === "nuevo" ? "Añadir" : "Pedir carrera"}"><span class="c" data-l="${k === "nuevo" ? "Añadir" : "Pedir carrera"}">${ic(i)}</span><span class="fl">${k === "pedir" ? "Pedir" : ""}</span></a>`
-      : `<a href="#" data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic(i)}${l}${k === "avisos" && S.unread ? `<span class="dot" style="position:absolute;top:0;right:calc(50% - 20px);background:var(--bad);color:#fff;border-radius:9px;font-size:.62rem;padding:1px 5px">${S.unread}</span>` : ""}</a>`).join("")}</div></nav>`;
+      : `<a href="#" data-t="${k}" class="${S.tab === k ? "on" : ""} ${extra || ""}">${ic(i)}${l}${k === "avisos" && S.unread ? `<span class="dot" style="position:absolute;top:0;right:calc(50% - 20px);background:var(--bad);color:#fff;border-radius:9px;font-size:.62rem;padding:1px 5px">${S.unread}</span>` : ""}</a>`).join("")}</div></nav>`;
   $app.querySelectorAll("nav a").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); if (a.dataset.t === "nuevo") return quickAdd(); go(a.dataset.t); }));
   document.getElementById("menu").onclick = () => go("perfil");
   document.getElementById("bell")?.addEventListener("click", () => go("avisos"));
   const v = document.getElementById("view");
   try {
     const views = admin
-      ? { inicio: adminInicio, clientes: adminClientes, carreras: adminCarreras, gastos: adminGastos, avisos: avisosView, perfil: perfilView }
+      ? { inicio: adminInicio, clientes: adminClientes, conductores: adminConductores, carreras: adminCarreras, gastos: adminGastos, avisos: avisosView, perfil: perfilView }
       : driver ? { inicio: drvInicio, solicitudes: drvSolicitudes, carreras: drvHistorial, avisos: avisosView, perfil: perfilView }
       : { inicio: clienteInicio, carreras: clienteCarreras, pedir: clientePedir, pagos: clientePagos, avisos: avisosView, perfil: perfilView };
     if (admin && S.clientId) await clienteDetalle(v);
@@ -678,7 +687,7 @@ async function adminInicio(v) {
   v.innerHTML = `<div class="hero"><div class="lbl">${ic("wallet")}Total por cobrar</div><div class="big">${bigEur(s.pending_cents)}</div>
     <div class="sub">${s.top_debtors.length ? plural(s.top_debtors.length, "cliente te debe", "clientes te deben") + " dinero" : "Nadie te debe nada"}</div>
     <div class="row"><div><span>Carreras</span><b>${s.month_trips}</b></div><div><span>Cargado</span><b>${eur(s.month_charged_cents)}</b></div><div><span>Cobrado</span><b>${eur(s.month_collected_cents)}</b></div></div></div>
-    <div class="stats"><div class="stat"><div class="k">${ic("fuel")}Gastos del mes</div><div class="v warn">${eur(s.month_expenses_cents)}</div></div>
+    <div class="stats"><div class="stat" id="gostat" style="cursor:pointer"><div class="k">${ic("fuel")}Gastos del mes ${ic("chev")}</div><div class="v warn">${eur(s.month_expenses_cents)}</div></div>
     <div class="stat"><div class="k">${ic("chart")}Neto del mes</div><div class="v ${net >= 0 ? "ok" : "bad"}">${eur(net)}</div></div></div>
     ${rq.items.length ? `<div class="sec"><h2>Solicitudes nuevas <span class="chip warn">${rq.items.length}</span></h2></div>${rq.items.map((r) => `<div class="card req">
       <div class="row">${avatar(r.client_name, "", r.client_id, r.client_avatar_v)}<div class="grow"><b>${esc(r.client_name)}</b><div class="mut">${fdateS(r.req_date)}${r.req_time ? " · " + esc(r.req_time) : ""}</div></div>${reqChip(r.status)}</div>
@@ -695,6 +704,7 @@ async function adminInicio(v) {
     <div class="sec"><h2>Informe mensual</h2></div><input type="month" id="mes" value="${S.month || today().slice(0, 7)}"><div id="inf"></div>`;
   v.querySelectorAll("[data-c]").forEach((el) => (el.onclick = () => go("clientes", el.dataset.c)));
   v.querySelector("#vc").onclick = () => go("clientes");
+  v.querySelector("#gostat").onclick = () => go("gastos");
   v.querySelectorAll("[data-acc]").forEach((b) => (b.onclick = () => acceptRequest(rq.items.find((r) => r.id === b.dataset.acc))));
   v.querySelectorAll("[data-rej]").forEach((b) => (b.onclick = () => rejectRequest(b.dataset.rej)));
   v.querySelectorAll("[data-rdel]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Borrar esta solicitud sin avisar al cliente? (Si quieres avisarle, usa «Rechazar».)")) { await api("/admin/requests/" + b.dataset.rdel, "DELETE"); toast("Solicitud borrada"); render(); } })));
@@ -746,7 +756,6 @@ function rejectRequest(id) {
 let cFilter = "all", cSort = "debt", cSeg = "clients";
 const peopleSeg = (v) => v.appendChild(seg([["clients", "Clientes"], ["drivers", "Conductores"]], cSeg, (x) => { cSeg = x; render(); }));
 async function adminClientes(v) {
-  if (cSeg === "drivers") return adminConductores(v);
   const r = await api("/admin/clients");
   const debt = r.items.reduce((a, c) => a + Math.max(0, c.pending_cents), 0);
   v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Clientes</h2><span class="mut">${plural(r.items.length, "cliente", "clientes")} · ${eur(debt)} por cobrar</span></div>
@@ -759,17 +768,22 @@ async function adminClientes(v) {
     <button class="acc block" id="nc" style="margin-top:6px">${ic("plus")}Nuevo cliente</button>`;
   v.querySelectorAll("[data-c]").forEach((el) => (el.onclick = () => go("clientes", el.dataset.c)));
   v.querySelector("#nc").onclick = clientForm;
-  const sw = document.createElement("div"); v.prepend(sw); peopleSeg(sw);
   v.querySelectorAll("#cf [data-f]").forEach((b) => (b.onclick = () => { cFilter = b.dataset.f; render(); }));
   v.querySelector("#cs").onchange = (e) => { cSort = e.target.value; render(); };
   v.querySelector("#q").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); v.querySelectorAll("[data-q]").forEach((el) => (el.style.display = el.dataset.q.includes(q) ? "" : "none")); };
 }
 let aStatus = "pending";
 const TF = { q: "", client: "", month: "" };
+let cView = "trips";
 async function adminCarreras(v) {
+  const top = document.createElement("div");
+  top.appendChild(seg([["trips", "Carreras"], ["pays", "Pagos"], ["debts", "Pendientes"]], cView, (x) => { cView = x; render(); }));
+  if (cView === "pays") { v.innerHTML = ""; v.appendChild(top); return adminPagos(v); }
+  if (cView === "debts") { v.innerHTML = ""; v.appendChild(top); return adminPendientes(v); }
   const [t, cl] = await Promise.all([api("/admin/trips?status=" + aStatus), api("/admin/clients")]);
   const names = Object.fromEntries(cl.items.map((c) => [c.id, c.name]));
   v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Carreras</h2><span class="mut" id="tsum"></span></div>`;
+  v.prepend(top);
   v.appendChild(seg(STATUS_OPTS, aStatus, (s) => { aStatus = s; render(); }));
   const f = document.createElement("div"); f.className = "filters";
   f.innerHTML = `<div class="search" style="flex:1 1 100%">${ic("search")}<input type="search" id="tq" placeholder="Buscar lugar o nota" value="${esc(TF.q)}"></div>
@@ -798,11 +812,17 @@ function bindTripActions(v, trips) {
       if (!confirm(`Esta carrera tiene ${eur(t.paid_cents)} pagados. Si la borras, ese dinero queda como saldo a favor del cliente. ¿Borrarla?`)) return;
       await api("/admin/trips/" + b.dataset.del + "?force=1", "DELETE");
     } else { if (!confirm("¿Borrar esta carrera?")) return; await api("/admin/trips/" + b.dataset.del, "DELETE"); }
-    toast("Carrera borrada"); render();
+    const body = t && { client_id: t.client_id, trip_date: t.trip_date, trip_time: t.trip_time || "", pickup: t.pickup, dropoff: t.dropoff, amount: t.amount_cents / 100, notes: t.notes || "", driver_id: t.driver_id || "", status: t.status, pickup_lat: t.pickup_lat ?? "", pickup_lng: t.pickup_lng ?? "", dropoff_lat: t.dropoff_lat ?? "", dropoff_lng: t.dropoff_lng ?? "", notify: false };
+    toast("Carrera borrada", body && t.client_id ? () => api("/admin/trips", "POST", body) : null); render();
   })));
   v.querySelectorAll("[data-unrate]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Quitar esta valoración?")) { await api(`/admin/trips/${b.dataset.unrate}/rating`, "DELETE"); toast("Valoración quitada"); render(); } })));
   v.querySelectorAll("[data-editpay]").forEach((b) => (b.onclick = () => payEdit(b.dataset.editpay)));
-  v.querySelectorAll("[data-delpay]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Anular este pago? Sus carreras vuelven a quedar pendientes.")) { await api("/admin/payments/" + b.dataset.delpay, "DELETE"); toast("Pago anulado"); render(); } })));
+  v.querySelectorAll("[data-delpay]").forEach((b) => (b.onclick = guard(async () => {
+    const d = S.clientId ? await api("/admin/clients/" + S.clientId) : null;
+    const p = d?.payments.find((x) => x.id === b.dataset.delpay);
+    if (p) return payVoid({ ...p, client_id: S.clientId });
+    if (confirm("¿Anular este pago?")) { await api("/admin/payments/" + b.dataset.delpay, "DELETE"); toast("Pago anulado"); render(); }
+  })));
 }
 let dTab = "trips";
 async function clienteDetalle(v) {
@@ -820,6 +840,7 @@ async function clienteDetalle(v) {
       <button class="tile wa" id="wa"><span class="ic">${ic("chat")}</span>WhatsApp</button>
       <button class="tile" id="rem"><span class="ic">${ic("bell")}</span>Recordar</button>
       <button class="tile" id="pdf"><span class="ic">${ic("file")}</span>Estado</button>
+      <button class="tile" id="adj"><span class="ic">${ic("edit")}</span>Ajustar saldo</button>
       <button class="tile" id="csv"><span class="ic">${ic("download")}</span>CSV</button>
       <button class="tile" id="acc"><span class="ic">${ic("key")}</span>Acceso</button></div>
     ${c.admin_note ? `<div class="card note">${ic("file")}<div><b>Notas internas</b><div>${esc(c.admin_note).replace(/\n/g, "<br>")}</div></div></div>` : ""}
@@ -851,6 +872,7 @@ async function clienteDetalle(v) {
     shareAccess(c, await api(`/admin/clients/${c.id}/invite`, "POST", {}));
   });
   v.querySelector("#pdf").onclick = () => printStatement(c.name, d.totals, d.trips, d.payments);
+  v.querySelector("#adj").onclick = () => adjustBalance({ ...c, pending_cents: d.totals.pending_cents });
   v.querySelector("#csv").onclick = () => {
     const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
     const rows = [["Fecha", "Hora", "Recogida", "Destino", "Importe", "Pagado", "Pendiente"], ...d.trips.map((t) => [t.trip_date, t.trip_time || "", t.pickup, t.dropoff, (t.amount_cents / 100).toFixed(2).replace(".", ","), (t.paid_cents / 100).toFixed(2).replace(".", ","), (t.pending_cents / 100).toFixed(2).replace(".", ",")])];
@@ -877,8 +899,77 @@ async function adminGastos(v) {
       <button class="ghost sm" data-eg="${e.id}" aria-label="Editar gasto">${ic("edit")}</button><button class="danger sm" data-dg="${e.id}" aria-label="Borrar gasto">${ic("trash")}</button></div>`).join("") || empty("receipt", "Sin gastos este mes", "Registra combustible, mantenimiento o peajes para ver tu beneficio real.")}</div>`;
   v.querySelector("#gm").onchange = (e) => { S.gMonth = e.target.value; render(); };
   v.querySelector("#ng").onclick = () => expenseForm(g.categories);
-  v.querySelectorAll("[data-dg]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Borrar este gasto?")) { await api("/admin/expenses/" + b.dataset.dg, "DELETE"); toast("Gasto borrado"); render(); } })));
+  v.querySelectorAll("[data-dg]").forEach((b) => (b.onclick = guard(async () => {
+    const e = g.items.find((x) => x.id === b.dataset.dg);
+    if (!confirm("¿Borrar este gasto?")) return;
+    await api("/admin/expenses/" + e.id, "DELETE");
+    toast("Gasto borrado", () => api("/admin/expenses", "POST", { exp_date: e.exp_date, category: e.category, amount: e.amount_cents / 100, note: e.note || "" })); render();
+  })));
   v.querySelectorAll("[data-eg]").forEach((b) => (b.onclick = () => expenseForm(g.categories, g.items.find((x) => x.id === b.dataset.eg))));
+}
+
+// ---------- Admin: todos los pagos y pendientes (editar cobros en un sitio)
+const PF = { month: "", q: "" };
+async function adminPagos(v) {
+  const r = await api("/admin/payments" + (PF.month ? "?month=" + PF.month : ""));
+  const box = document.createElement("div");
+  box.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Pagos</h2><span class="mut" id="psum"></span></div>
+    <div class="filters"><div class="search" style="flex:1 1 100%">${ic("search")}<input type="search" id="pq" placeholder="Buscar cliente, método o nota" value="${esc(PF.q)}"></div>
+    <input type="month" id="pm" value="${esc(PF.month)}" aria-label="Mes"><button class="acc sm" id="np">${ic("plus")}Registrar pago</button></div>
+    <div class="card flush" id="pl"></div>`;
+  v.appendChild(box);
+  const draw = () => {
+    const q = PF.q.trim().toLowerCase();
+    const items = r.items.filter((p) => !q || `${p.client_name} ${p.method} ${p.note || ""}`.toLowerCase().includes(q));
+    box.querySelector("#psum").textContent = `${plural(items.length, "pago", "pagos")} · ${eur(items.reduce((a, p) => a + p.amount_cents, 0))}`;
+    box.querySelector("#pl").innerHTML = items.map((p) => `<div class="li" style="cursor:default">${avatar(p.client_name, "", p.client_id, p.client_avatar_v)}
+      <div class="grow"><div class="name">${esc(p.client_name)} · ${eur(p.amount_cents)}</div>
+      <div class="mut">${fdate(p.pay_date)} · ${esc(p.method)}${p.received_by_name && p.received_by !== S.me.id ? ` · cobró ${esc(p.received_by_name)}${p.settled_at ? "" : " (sin liquidar)"}` : ""}${p.note ? " · " + esc(p.note) : ""}</div>
+      ${p.applied_to ? `<div class="mut" style="font-size:.76rem">Aplicado a: ${esc(p.applied_to).replace(/\d{4}-\d{2}-\d{2}/g, (d) => fdate(d)).replace(/ \| /g, "; ")}</div>` : ""}
+      <div class="qa"><button class="ghost sm" data-pe="${p.id}">${ic("edit")}Editar</button><a class="btn ghost sm" href="/api/receipt/${p.id}" target="_blank" rel="noopener">${ic("file")}Recibo ${p.receipt_no || ""}</a><button class="danger sm" data-pd="${p.id}">Anular</button></div></div></div>`).join("") || empty("wallet", "Sin pagos con estos filtros");
+    box.querySelectorAll("[data-pe]").forEach((b) => (b.onclick = () => payEdit(r.items.find((p) => p.id === b.dataset.pe))));
+    box.querySelectorAll("[data-pd]").forEach((b) => (b.onclick = () => payVoid(r.items.find((p) => p.id === b.dataset.pd))));
+  };
+  box.querySelector("#pq").oninput = (e) => { PF.q = e.target.value; draw(); };
+  box.querySelector("#pm").onchange = (e) => { PF.month = e.target.value; render(); };
+  box.querySelector("#np").onclick = guard(async () => { const cl = (await api("/admin/clients")).items.filter((c) => c.pending_cents > 0); if (!cl.length) return toast("Nadie tiene saldo pendiente"); payForm(null, [], 0, cl); });
+  draw();
+}
+async function adminPendientes(v) {
+  const r = await api("/admin/clients");
+  const items = r.items.filter((c) => c.pending_cents !== 0).sort((a, b) => b.pending_cents - a.pending_cents);
+  const box = document.createElement("div");
+  box.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Pendientes</h2><span class="mut">${plural(items.filter((c) => c.pending_cents > 0).length, "cliente debe", "clientes deben")} · ${eur(items.reduce((a, c) => a + Math.max(0, c.pending_cents), 0))}</span></div>
+    <div class="card flush">${items.map((c) => `<div class="li" style="cursor:default">${avatar(c.name, "", c.id, c.avatar_v)}
+      <div class="grow"><div class="name">${esc(c.name)}</div><div class="mut">${c.pending_cents > 0 ? "Debe" : "Saldo a favor"} <b class="${c.pending_cents > 0 ? "bad" : "ok"}">${eur(Math.abs(c.pending_cents))}</b> · cargado ${eur(c.charged_cents)} · pagado ${eur(c.paid_cents)}</div>
+      <div class="qa">${c.pending_cents > 0 ? `<button class="ok sm" data-cob="${c.id}">${ic("euro")}Cobrar</button>` : ""}<button class="ghost sm" data-adj="${c.id}">${ic("edit")}Ajustar saldo</button>${c.phone && c.pending_cents > 0 ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/${String(c.phone).replace(/\D/g, "")}?text=${encodeURIComponent(`Hola ${c.name.split(" ")[0]}, tu saldo pendiente de carreras es de ${eur(c.pending_cents)}. Puedes ver el detalle en ${location.origin}`)}">${ic("chat")}Recordar</a>` : ""}<button class="ghost sm" data-ficha="${c.id}">${ic("user")}Ficha</button></div></div></div>`).join("") || empty("check", "Nadie debe nada", "Todos los clientes están al día.")}</div>`;
+  v.appendChild(box);
+  box.querySelectorAll("[data-cob]").forEach((b) => (b.onclick = guard(async () => { const d = await api("/admin/clients/" + b.dataset.cob); payForm(b.dataset.cob, d.trips.filter((t) => t.pending_cents > 0), d.totals.pending_cents); })));
+  box.querySelectorAll("[data-adj]").forEach((b) => (b.onclick = () => adjustBalance(items.find((c) => c.id === b.dataset.adj))));
+  box.querySelectorAll("[data-ficha]").forEach((b) => (b.onclick = () => go("clientes", b.dataset.ficha)));
+}
+function adjustBalance(c) {
+  modal(`<h2>Ajustar saldo</h2><p class="mut" style="margin:0">${esc(c.name)} debe ahora <b>${eur(c.pending_cents)}</b>. Escribe lo que debería deber. Si es menos, se registra un abono «Ajuste»; si es más, un cargo «Ajuste de saldo». Todo queda en el historial y en el registro de cambios.</p><form id="f">
+    <label class="f">Saldo correcto (€)</label><input name="pending" type="number" step="0.01" min="0" inputmode="decimal" value="${Math.max(0, c.pending_cents) / 100}" required>
+    <label class="f">Motivo</label><input name="note" placeholder="Ej.: descuento por cliente habitual" required>
+    <label class="check"><input type="checkbox" name="notify">Avisar al cliente</label>
+    <button class="block" style="margin-top:14px">${ic("check")}Aplicar ajuste</button></form>`, (m) => {
+    m.querySelector("#f").onsubmit = guard(async (e) => {
+      e.preventDefault();
+      const b = formData(e.target); b.notify = !!b.notify;
+      const r = await api(`/admin/clients/${c.id}/adjust`, "POST", b);
+      m.remove();
+      if (r.unchanged) return toast("El saldo ya era ese");
+      toast("Saldo ajustado", () => api(r.kind === "trip" ? `/admin/trips/${r.id}?force=1` : `/admin/payments/${r.id}`, "DELETE"));
+      render();
+    });
+  });
+}
+async function payVoid(p) {
+  if (!confirm(`¿Anular el pago de ${eur(p.amount_cents)}${p.client_name ? " de " + p.client_name : ""}? Sus carreras vuelven a quedar pendientes.`)) return;
+  await api("/admin/payments/" + p.id, "DELETE");
+  toast("Pago anulado", () => api("/admin/payments", "POST", { client_id: p.client_id || S.clientId, amount: p.amount_cents / 100, pay_date: p.pay_date, method: p.method, note: p.note || "", notify: false }));
+  render();
 }
 
 // ---------- Admin: conductores
@@ -886,19 +977,25 @@ async function adminConductores(v) {
   const r = await api("/admin/drivers");
   const cash = r.items.reduce((a, d) => a + d.cash_cents, 0);
   v.innerHTML = "";
-  peopleSeg(v);
   const box = document.createElement("div");
   box.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Conductores</h2><span class="mut">${plural(r.items.length, "conductor", "conductores")}${cash ? ` · ${eur(cash)} por liquidar` : ""}</span></div>
     <div class="card flush">${r.items.map((d) => `<div class="li" data-d="${d.id}">${avatar(d.name, "", d.id, d.avatar_v)}
       <div class="grow"><div class="name">${esc(d.name)} ${!d.active ? `<span class="chip n">Inactivo</span>` : !d.pass_set ? `<span class="chip info">Sin activar</span>` : d.available ? `<span class="chip ok">Disponible</span>` : `<span class="chip n">No disponible</span>`}${d.active_trips ? ` <span class="chip warn">${ic("car")}En servicio</span>` : ""}</div>
       <div class="mut">${esc([d.driver_vehicle, d.driver_plate].filter(Boolean).join(" · ") || d.phone || d.email)}</div>
-      <div class="mut">${plural(d.month_trips, "carrera", "carreras")} este mes · ${eur(d.month_charged_cents)}${d.commission_pct ? ` · comisión ${d.commission_pct}%` : ""}${d.rating_count ? ` · ★ ${String(d.rating_avg).replace(".", ",")}` : ""}</div></div>
-      <div style="text-align:right"><div class="mut" style="font-size:.74rem">Caja</div><span class="amt ${d.cash_cents ? "warn" : "ok"}">${eur(d.cash_cents)}</span></div><span class="chev">${ic("chev")}</span></div>`).join("") || empty("car", "Aún no tienes conductores", "Crea uno para darle acceso a su propia app de conductor.")}</div>
+      <div class="mut">${plural(d.month_trips, "carrera", "carreras")} este mes · ${eur(d.month_charged_cents)}${d.commission_pct ? ` · comisión ${d.commission_pct}%` : ""}${d.rating_count ? ` · ★ ${String(d.rating_avg).replace(".", ",")}` : ""}</div>
+      <div class="qa">${d.cash_cents ? `<button class="ok sm" data-settle="${d.id}">${ic("check")}Liquidar ${eur(d.cash_cents)}</button>` : ""}${d.phone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/${String(d.phone).replace(/\D/g, "")}">${ic("chat")}WhatsApp</a>` : ""}<button class="ghost sm" data-dedit="${d.id}">${ic("edit")}Editar</button></div></div>
+      <div style="text-align:right;align-self:flex-start"><div class="mut" style="font-size:.74rem">Caja</div><span class="amt ${d.cash_cents ? "warn" : "ok"}">${eur(d.cash_cents)}</span></div></div>`).join("") || empty("car", "Aún no tienes conductores", "Crea uno para darle acceso a su propia app de conductor.")}</div>
     <button class="acc block" id="nd" style="margin-top:6px">${ic("plus")}Nuevo conductor</button>
     <p class="mut" style="margin-top:10px">El conductor ve solo sus carreras, las solicitudes abiertas y su caja. No ve tus finanzas, tus gastos ni la configuración.</p>`;
   v.appendChild(box);
   box.querySelector("#nd").onclick = driverForm;
-  box.querySelectorAll("[data-d]").forEach((el) => (el.onclick = () => driverEdit(r.items.find((d) => d.id === el.dataset.d))));
+  box.querySelectorAll("[data-d]").forEach((el) => (el.onclick = (e) => { if (e.target.closest("a,button")) return; driverEdit(r.items.find((d) => d.id === el.dataset.d)); }));
+  box.querySelectorAll("[data-dedit]").forEach((b) => (b.onclick = () => driverEdit(r.items.find((d) => d.id === b.dataset.dedit))));
+  box.querySelectorAll("[data-settle]").forEach((b) => (b.onclick = guard(async () => {
+    const d = r.items.find((x) => x.id === b.dataset.settle);
+    if (!confirm(`¿Confirmas que ${d.name} te entregó ${eur(d.cash_cents)}?`)) return;
+    await api(`/admin/drivers/${d.id}/settle`, "POST", {}); toast("Caja liquidada"); render();
+  })));
 }
 function driverForm() {
   modal(`<h2>Nuevo conductor</h2><p class="mut" style="margin:0">Te doy un enlace para que elija su contraseña y entre en su app de conductor.</p><form id="f">
@@ -1338,14 +1435,19 @@ async function tripForm(trip, clientId) {
     m.querySelector("#f").onsubmit = guard(async (e) => {
       e.preventDefault();
       const b = formData(e.target); b.notify = !!b.notify;
-      await api(drv ? "/drv/trips" : trip ? "/admin/trips/" + trip.id : "/admin/trips", trip && !drv ? "PATCH" : "POST", b);
-      m.remove(); toast(trip ? "Carrera actualizada" : "Carrera registrada"); render();
+      const r = await api(drv ? "/drv/trips" : trip ? "/admin/trips/" + trip.id : "/admin/trips", trip && !drv ? "PATCH" : "POST", b);
+      m.remove();
+      if (drv) toast("Carrera registrada");
+      else if (trip) toast("Carrera actualizada", () => api("/admin/trips/" + trip.id, "PATCH", { trip_date: trip.trip_date, trip_time: trip.trip_time || "", pickup: trip.pickup, dropoff: trip.dropoff, amount: trip.amount_cents / 100, notes: trip.notes || "", driver_id: trip.driver_id || "", status: trip.status, pickup_lat: trip.pickup_lat ?? "", pickup_lng: trip.pickup_lng ?? "", dropoff_lat: trip.dropoff_lat ?? "", dropoff_lng: trip.dropoff_lng ?? "" }));
+      else toast("Carrera registrada", r?.id ? () => api(`/admin/trips/${r.id}?force=1`, "DELETE") : null);
+      render();
     });
   });
 }
-async function payEdit(id) {
-  const c = S.clientId ? await api("/admin/clients/" + S.clientId) : null;
-  const p = c?.payments.find((x) => x.id === id);
+async function payEdit(idOrP) {
+  let p = typeof idOrP === "object" ? idOrP : null;
+  if (!p) { const c = S.clientId ? await api("/admin/clients/" + S.clientId) : null; p = c?.payments.find((x) => x.id === idOrP); }
+  const id = p?.id;
   if (!p) return toast("Abre el pago desde la ficha del cliente");
   const st = await settings(), methods = [...new Set([...(st.pay_methods || []), p.method])];
   modal(`<h2>Editar pago${p.receipt_no ? " nº " + p.receipt_no : ""}</h2><p class="mut" style="margin:0">Si cambias el importe, se vuelve a repartir entre las carreras pendientes, de la más antigua a la más reciente.</p><form id="f">
@@ -1354,7 +1456,10 @@ async function payEdit(id) {
     <label class="f">Método</label><select name="method">${methods.map((x) => `<option ${x === p.method ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
     <label class="f">Nota</label><input name="note" value="${esc(p.note || "")}">
     <button class="block" style="margin-top:14px">${ic("check")}Guardar cambios</button></form>`, (m) => {
-    m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api("/admin/payments/" + id, "PATCH", formData(e.target)); m.remove(); toast("Pago actualizado"); render(); });
+    m.querySelector("#f").onsubmit = guard(async (e) => {
+      e.preventDefault(); await api("/admin/payments/" + id, "PATCH", formData(e.target)); m.remove();
+      toast("Pago actualizado", () => api("/admin/payments/" + id, "PATCH", { amount: p.amount_cents / 100, pay_date: p.pay_date, method: p.method, note: p.note || "" })); render();
+    });
   });
 }
 function payForm(clientId, pending, total, clients) {
@@ -1374,8 +1479,8 @@ function payForm(clientId, pending, total, clients) {
       const b = formData(e.target);
       if (clientId) b.client_id = clientId;
       b.notify = !!b.notify;
-      await api(S.me.role === "driver" ? "/drv/payments" : "/admin/payments", "POST", b);
-      m.remove(); toast("Pago registrado"); render();
+      const r = await api(S.me.role === "driver" ? "/drv/payments" : "/admin/payments", "POST", b);
+      m.remove(); toast("Pago registrado", S.me.role === "admin" && r?.id ? () => api("/admin/payments/" + r.id, "DELETE") : null); render();
     });
   });
 }

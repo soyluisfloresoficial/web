@@ -324,3 +324,11 @@ textarea{font:inherit;resize:vertical;min-height:70px}
 .dist small{color:var(--mut);font-weight:600}
 .minimap,#pmap,#livemap{isolation:isolate;position:relative;z-index:0}
 .dz{margin-top:18px;padding:12px;border:1.5px solid color-mix(in srgb,var(--bad) 45%,var(--line));border-radius:14px;background:var(--bad-bg)}.dz b{color:var(--bad)}.dz p{margin:4px 0 10px}
+
+/* Accesos rápidos y deshacer */
+.qa{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#toast.undo{display:flex;align-items:center;gap:12px;pointer-events:auto}
+#toast button{background:var(--acc);color:var(--acc-ink);padding:6px 12px;border-radius:10px;font-size:.85rem}
+@media (max-width:899px){nav.bn a.dsk{display:none}}
+nav.bn .in{grid-template-columns:repeat(5,1fr)}
+.stat .k svg.i:last-child{margin-left:auto}

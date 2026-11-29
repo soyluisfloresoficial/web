@@ -1352,6 +1352,31 @@ app.delete("/api/notifications", async (c) => {
   return c.json({ ok: true });
 });
 
+// ---- Todos los pagos (admin) y ajuste de saldo
+app.get("/api/admin/payments", async (c) => {
+  const month = str(c.req.query("month"), 7);
+  const where = /^\d{4}-\d{2}$/.test(month) ? "WHERE p.pay_date LIKE ?1||'%'" : "";
+  const st = c.env.DB.prepare(
+    `SELECT p.id,p.client_id,p.pay_date,p.amount_cents,p.method,p.note,p.receipt_no,p.received_by,p.settled_at,u.name client_name,u.avatar_v client_avatar_v,
+       (SELECT name FROM users WHERE id=p.received_by) received_by_name,
+       (SELECT GROUP_CONCAT(t.trip_date||' · '||t.pickup||' → '||t.dropoff, ' | ') FROM allocations a JOIN trips t ON t.id=a.trip_id WHERE a.payment_id=p.id) applied_to
+     FROM payments p JOIN users u ON u.id=p.client_id ${where} ORDER BY p.pay_date DESC, p.created_at DESC LIMIT 500`);
+  const r = await (where ? st.bind(month) : st).all<{ amount_cents: number }>();
+  return c.json({ items: r.results, total_cents: r.results.reduce((a, x) => a + x.amount_cents, 0) });
+});
+app.post("/api/admin/clients/:id/adjust", async (c) => {
+  const id = c.req.param("id"), b = await c.req.json().catch(() => ({}));
+  const target = cents(b.pending);
+  if (!(target >= 0)) return err(c, "Indica el saldo correcto (0 o más)");
+  const cur = (await clientTotals(c.env.DB, id)).pending_cents, diff = target - cur, note = str(b.note, 200) || "Ajuste de saldo";
+  if (diff === 0) return c.json({ ok: true, unchanged: true });
+  if (diff < 0) return registerPayment(c, { client_id: id, amount: -diff / 100, method: "Ajuste", note, notify: b.notify === true }, c.get("user").id);
+  const f = tripFields({ trip_date: today(), pickup: "Ajuste de saldo", dropoff: "—", amount: diff / 100, notes: note, status: "completada" });
+  const tid = f && (await createTrip(c, id, f, b.notify === true));
+  if (!tid) return err(c, "Cliente no encontrado", 404);
+  return c.json({ id: tid, kind: "trip" });
+});
+
 // ---- Admin: lugares frecuentes (autocompletar)
 app.get("/api/admin/places", async (c) => {
   const r = await c.env.DB.prepare(

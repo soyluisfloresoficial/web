@@ -134,6 +134,18 @@ async function main() {
   const au = await adm("/api/admin/audit");
   ok(au.json?.items?.length >= 10 && !JSON.stringify(au.json).includes("cliente-uno-1"), "el registro de cambios anota acciones y no guarda contraseñas");
 
+  console.log("8b. Pagos y saldos");
+  const allp = await adm("/api/admin/payments");
+  ok(allp.status === 200 && allp.json.items.length >= 2 && allp.json.items[0].client_name, "el admin ve todos los pagos con el nombre del cliente");
+  ok((await cli("/api/admin/payments")).status === 403 && (await drv("/api/admin/payments")).status === 403, "clientes y conductores no ven la lista de pagos");
+  const before2 = (await cli2("/api/client/summary")).json.pending_cents;
+  const adj1 = await adm(`/api/admin/clients/${c2.json.id}/adjust`, "POST", { pending: 2, note: "Descuento" });
+  ok(adj1.status === 200 && (await cli2("/api/client/summary")).json.pending_cents === 200, `ajustar saldo a la baja (de ${before2 / 100} € a 2 €)`);
+  const adj2 = await adm(`/api/admin/clients/${c2.json.id}/adjust`, "POST", { pending: 9.5, note: "Olvido" });
+  ok(adj2.json?.kind === "trip" && (await cli2("/api/client/summary")).json.pending_cents === 950, "ajustar saldo al alza (9,50 €)");
+  ok((await adm(`/api/admin/trips/${adj2.json.id}?force=1`, "DELETE")).status === 200 && (await adm(`/api/admin/payments/${adj1.json.id}`, "DELETE")).status === 200 && (await cli2("/api/client/summary")).json.pending_cents === before2, "deshacer ambos ajustes deja el saldo como estaba");
+  ok((await cli(`/api/admin/clients/${c2.json.id}/adjust`, "POST", { pending: 0 })).status === 403, "un cliente no puede ajustar saldos");
+
   console.log("9. Control total del administrador");
   // permisos: solo el admin
   for (const [m, pth] of [["PATCH", `/api/admin/payments/${pay.json.id}`], ["DELETE", `/api/admin/clients/${cid1}?confirm=BORRAR`], ["PUT", "/api/admin/config"], ["DELETE", `/api/admin/trips/${tid}/rating`]]) {
