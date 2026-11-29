@@ -20,6 +20,7 @@ type Env = {
 type User = {
   id: string; email: string; name: string; phone: string | null; role: "admin" | "client" | "driver";
   active: number; notify_email: number; notify_whatsapp: number; staff?: string | null;
+  viewer?: { id: string; name: string }; // administrador que está usando la vista de cliente
 };
 type Vars = { user: User };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
@@ -86,17 +87,29 @@ app.use("/api/*", async (c, next) => {
   const id = parts.find((x) => /^[0-9a-f-]{36}$/.test(x)) || null;
   const action = `${m} ${c.req.path.replace(/[0-9a-f-]{36}/g, ":id")}`;
   c.executionCtx.waitUntil(c.env.DB.prepare("INSERT INTO audit(at,user_id,user_name,action,entity,entity_id,detail) VALUES(?,?,?,?,?,?,?)")
-    .bind(now(), u.id, u.name, action, parts[2] || parts[1] || null, id, detail || null).run().catch(() => null));
+    .bind(now(), u.viewer?.id || u.id, u.viewer ? `${u.viewer.name} (como ${u.name})` : u.name, action, parts[2] || parts[1] || null, id, detail || null).run().catch(() => null));
 });
 
+// En la vista de cliente el administrador no puede tocar lo personal del cliente (contraseña, perfil, avisos al móvil, borrar datos)
+const VIEW_BLOCK = /^\/api\/(password|profile|push\/|client\/delete-request)/;
 const auth = async (c: C, next: () => Promise<void>) => {
   const tok = getCookie(c, "sid");
   if (!tok) return err(c, "No has iniciado sesión", 401);
+  const th = await sha256(tok);
   const u = await c.env.DB.prepare(
-    `SELECT u.id,u.email,u.name,u.phone,CASE WHEN u.staff='driver' THEN 'driver' ELSE u.role END role,u.active,u.notify_email,u.notify_whatsapp,u.staff
+    `SELECT u.id,u.email,u.name,u.phone,CASE WHEN u.staff='driver' THEN 'driver' ELSE u.role END role,u.active,u.notify_email,u.notify_whatsapp,u.staff,s.view_as
      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`
-  ).bind(await sha256(tok), now()).first<User>();
+  ).bind(th, now()).first<User & { view_as: string | null }>();
   if (!u || !u.active) return err(c, "Sesión no válida", 401);
+  // Vista de cliente: solo el administrador principal puede usar la app como uno de sus clientes
+  if (u.view_as && u.role === "admin" && !u.staff) {
+    const cl = await c.env.DB.prepare("SELECT id,email,name,phone,role,active,notify_email,notify_whatsapp,staff FROM users WHERE id=? AND role='client' AND active=1").bind(u.view_as).first<User>();
+    if (cl) {
+      if (c.req.method !== "GET" && VIEW_BLOCK.test(c.req.path)) return err(c, "Estás en la vista de cliente: esto solo lo puede cambiar el propio cliente", 403);
+      c.set("user", { ...cl, viewer: { id: u.id, name: u.name } } as User); await next(); return;
+    }
+    await c.env.DB.prepare("UPDATE sessions SET view_as=NULL WHERE token_hash=?").bind(th).run();
+  }
   c.set("user", u);
   await next();
 };
@@ -111,6 +124,22 @@ app.use("/api/notifications", auth as never);
 app.use("/api/me", auth as never);
 app.use("/api/pulse", auth as never);
 app.use("/api/password", auth as never);
+
+// ---- Vista de cliente del administrador: entrar y volver
+app.post("/api/admin/view-as", async (c) => {
+  const u = c.get("user"), b = await c.req.json().catch(() => ({}));
+  if (u.staff) return err(c, "Solo el administrador principal", 403);
+  const cl = await c.env.DB.prepare("SELECT id,name FROM users WHERE id=? AND role='client' AND active=1").bind(str(b.client_id, 60)).first<{ id: string; name: string }>();
+  if (!cl) return err(c, "Cliente no encontrado o inactivo", 404);
+  await c.env.DB.prepare("UPDATE sessions SET view_as=? WHERE token_hash=?").bind(cl.id, await sha256(getCookie(c, "sid") || "")).run();
+  return c.json({ ok: true, name: cl.name });
+});
+app.post("/api/view-as/exit", async (c) => {
+  const tok = getCookie(c, "sid");
+  if (!tok) return err(c, "No has iniciado sesión", 401);
+  await c.env.DB.prepare("UPDATE sessions SET view_as=NULL WHERE token_hash=?").bind(await sha256(tok)).run();
+  return c.json({ ok: true });
+});
 
 // ---- Alta del primer administrador (solo si no hay usuarios y con SETUP_TOKEN)
 app.post("/api/setup", async (c) => {
@@ -156,7 +185,7 @@ app.get("/api/me", async (c) => {
   const u = c.get("user");
   const n = await c.env.DB.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0").bind(u.id).first<{ n: number }>();
   const av = await c.env.DB.prepare("SELECT avatar_v FROM users WHERE id=?").bind(u.id).first<{ avatar_v: number }>();
-  return c.json({ user: { id: u.id, name: u.name, email: u.email, role: u.role, avatar_v: av?.avatar_v || 0 }, unread: n!.n });
+  return c.json({ user: { id: u.id, name: u.name, email: u.email, role: u.role, avatar_v: av?.avatar_v || 0 }, unread: n!.n, viewer: u.viewer || null });
 });
 
 app.post("/api/password", async (c) => {
@@ -204,7 +233,7 @@ async function notify(env: Env, ctx: Ctx, target: { id: string; name: string; em
 app.get("/api/pulse", async (c) => {
   const u = c.get("user");
   const q = u.role === "driver"
-    ? c.env.DB.prepare(`SELECT (SELECT COUNT(*)||':'||COALESCE(MAX(status_at),'') FROM trips WHERE driver_id=?1)||'|'||(SELECT COUNT(*) FROM trip_requests WHERE status='pending')||'|'||
+    ? c.env.DB.prepare(`SELECT (SELECT COUNT(*)||':'||COALESCE(MAX(status_at),'') FROM trips WHERE driver_id=?1)||'|'||(SELECT COUNT(*) FROM trip_requests WHERE status='pending' AND (pref_driver_id IS NULL OR pref_driver_id=?1))||'|'||
         (SELECT COUNT(*) FROM payments WHERE received_by=?1 AND settled_at IS NULL)||'|'||(SELECT COUNT(*) FROM notifications WHERE user_id=?1 AND read=0) sig`).bind(u.id)
     : u.role === "admin"
     ? c.env.DB.prepare(`SELECT (SELECT COUNT(*)||':'||COALESCE(SUM(amount_cents),0)||':'||COALESCE(MAX(status_at),'') FROM trips)||'|'||(SELECT COUNT(*)||':'||COALESCE(SUM(amount_cents),0) FROM payments)||'|'||
@@ -546,18 +575,33 @@ app.post("/api/client/requests", async (c) => {
   if (req_date < today()) return err(c, "La fecha no puede ser pasada");
   const open = await c.env.DB.prepare("SELECT COUNT(*) n FROM trip_requests WHERE client_id=? AND status='pending'").bind(u.id).first<{ n: number }>();
   if (open!.n >= 5) return err(c, "Tienes 5 solicitudes pendientes. Espera a que las respondan.", 429);
+  // Conductor elegido por el cliente (vacío = cualquiera de nosotros)
+  const pref = str(b.driver_id, 60) || null;
+  if (pref && !(await c.env.DB.prepare("SELECT 1 FROM users WHERE id=? AND role='admin' AND active=1").bind(pref).first())) return err(c, "Ese conductor no está disponible");
   const id = crypto.randomUUID(), k = coords(b);
-  await c.env.DB.prepare("INSERT INTO trip_requests(id,client_id,req_date,req_time,pickup,dropoff,note,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
-    .bind(id, u.id, req_date, req_time, pickup, dropoff, note, now(), k.pickup_lat, k.pickup_lng, k.dropoff_lat, k.dropoff_lng).run();
-  for (const a of await admins(c.env.DB, true))
-    await notify(c.env, c.executionCtx, a, "Nueva solicitud de carrera", `${u.name} pide carrera el ${req_date}${req_time ? " a las " + req_time : ""}: de ${pickup} a ${dropoff}.`);
+  await c.env.DB.prepare("INSERT INTO trip_requests(id,client_id,req_date,req_time,pickup,dropoff,note,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng,pref_driver_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(id, u.id, req_date, req_time, pickup, dropoff, note, now(), k.pickup_lat, k.pickup_lng, k.dropoff_lat, k.dropoff_lng, pref).run();
+  // Si eligió conductor, el aviso va a ese conductor y al administrador; si no, a todos los disponibles
+  const to = (await admins(c.env.DB, true)).filter((a) => !pref || a.id === pref);
+  for (const a of [...to, ...(await admins(c.env.DB)).filter((a) => !to.some((x) => x.id === a.id))])
+    await notify(c.env, c.executionCtx, a, pref ? "Te eligieron para una carrera" : "Nueva solicitud de carrera", `${u.name} pide carrera el ${req_date}${req_time ? " a las " + req_time : ""}: de ${pickup} a ${dropoff}.`);
   return c.json({ id });
 });
 app.get("/api/client/requests", async (c) => {
   const u = c.get("user");
   if (u.role !== "client") return err(c, "Solo clientes", 403);
-  const r = await c.env.DB.prepare("SELECT id,req_date,req_time,pickup,dropoff,note,status,answer_note,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng FROM trip_requests WHERE client_id=? ORDER BY created_at DESC LIMIT 50").bind(u.id).all();
-  return c.json({ items: r.results });
+  const r = await c.env.DB.prepare("SELECT id,req_date,req_time,pickup,dropoff,note,status,answer_note,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng,pref_driver_id FROM trip_requests WHERE client_id=? ORDER BY created_at DESC LIMIT 50").bind(u.id).all<Record<string, string | null>>();
+  const names: Record<string, string> = {};
+  for (const x of r.results) if (x.pref_driver_id && !names[x.pref_driver_id]) names[x.pref_driver_id] = (await driverInfo(c.env.DB, x.pref_driver_id))?.name || "";
+  return c.json({ items: r.results.map((x) => ({ ...x, pref_driver_name: x.pref_driver_id ? names[x.pref_driver_id] : null })) });
+});
+// Conductores que el cliente puede elegir al pedir: el administrador y los conductores activos
+app.get("/api/client/drivers", async (c) => {
+  if (c.get("user").role !== "client") return err(c, "Solo clientes", 403);
+  const r = (await c.env.DB.prepare("SELECT id,avatar_v,staff,available FROM users WHERE role='admin' AND active=1 ORDER BY staff IS NOT NULL, name").all<{ id: string; avatar_v: number; staff: string | null; available: number }>()).results;
+  const items = [];
+  for (const d of r) { const i = await driverInfo(c.env.DB, d.id); if (i) items.push({ id: d.id, avatar_v: d.avatar_v, name: i.name, vehicle: i.vehicle || "", plate: i.plate || "", available: !d.staff || !!d.available }); }
+  return c.json({ items });
 });
 app.post("/api/client/requests/:id/cancel", async (c) => {
   const u = c.get("user");
@@ -567,7 +611,7 @@ app.post("/api/client/requests/:id/cancel", async (c) => {
 });
 app.get("/api/admin/requests", async (c) => {
   const st = c.req.query("status") === "all" ? "" : "WHERE r.status='pending'";
-  const r = await c.env.DB.prepare(`SELECT r.*, u.name client_name, u.avatar_v client_avatar_v FROM trip_requests r JOIN users u ON u.id=r.client_id ${st} ORDER BY r.status='pending' DESC, r.req_date, r.req_time LIMIT 100`).all();
+  const r = await c.env.DB.prepare(`SELECT r.*, u.name client_name, u.avatar_v client_avatar_v, (SELECT CASE WHEN p.staff IS NULL THEN 'Yo' ELSE p.name END FROM users p WHERE p.id=r.pref_driver_id) pref_driver_name FROM trip_requests r JOIN users u ON u.id=r.client_id ${st} ORDER BY r.status='pending' DESC, r.req_date, r.req_time LIMIT 100`).all();
   return c.json({ items: r.results });
 });
 app.post("/api/admin/requests/:id/accept", async (c) => {
@@ -977,7 +1021,7 @@ app.get("/api/drv/summary", async (c) => {
        COALESCE((SELECT SUM(amount_cents) FROM trips WHERE driver_id=?1 AND trip_date LIKE ?3||'%'),0) month_charged_cents,
        COALESCE((SELECT SUM(amount_cents) FROM payments WHERE received_by=?1 AND settled_at IS NULL),0) cash_cents,
        (SELECT COUNT(*) FROM payments WHERE received_by=?1 AND settled_at IS NULL) cash_count,
-       (SELECT COUNT(*) FROM trip_requests WHERE status='pending') open_requests,
+       (SELECT COUNT(*) FROM trip_requests WHERE status='pending' AND (pref_driver_id IS NULL OR pref_driver_id=?1)) open_requests,
        (SELECT ROUND(AVG(rating),1) FROM trips WHERE driver_id=?1 AND rating IS NOT NULL) rating_avg,
        (SELECT COUNT(*) FROM trips WHERE driver_id=?1 AND rating IS NOT NULL) rating_count`
   ).bind(u.id, today(), month).first<Record<string, number>>();
@@ -1029,12 +1073,16 @@ app.delete("/api/drv/trips/:id", async (c) => {
   return c.json({ ok: true });
 });
 app.get("/api/drv/requests", async (c) => {
-  const r = await c.env.DB.prepare("SELECT r.*, u.name client_name, u.avatar_v client_avatar_v FROM trip_requests r JOIN users u ON u.id=r.client_id WHERE r.status='pending' ORDER BY r.req_date, r.req_time LIMIT 50").all();
+  // Cada conductor ve las solicitudes abiertas a cualquiera y las que el cliente le dirigió a él
+  const r = await c.env.DB.prepare("SELECT r.*, u.name client_name, u.avatar_v client_avatar_v, (r.pref_driver_id IS NOT NULL) for_me FROM trip_requests r JOIN users u ON u.id=r.client_id WHERE r.status='pending' AND (r.pref_driver_id IS NULL OR r.pref_driver_id=?) ORDER BY for_me DESC, r.req_date, r.req_time LIMIT 50").bind(c.get("user").id).all();
   return c.json({ items: r.results });
 });
 app.post("/api/drv/requests/:id/accept", async (c) => {
   const b = await c.req.json().catch(() => ({}));
-  if (!(await getConfig(c.env.DB)).drivers_accept) return err(c, "El administrador asigna las solicitudes. Avísale si puedes hacerla.", 403);
+  const rq = await c.env.DB.prepare("SELECT pref_driver_id FROM trip_requests WHERE id=?").bind(c.req.param("id")).first<{ pref_driver_id: string | null }>();
+  if (rq?.pref_driver_id && rq.pref_driver_id !== c.get("user").id) return err(c, "El cliente eligió a otro conductor", 403);
+  // Si el cliente lo eligió a él, puede aceptarla aunque los conductores no acepten solicitudes abiertas
+  if (!rq?.pref_driver_id && !(await getConfig(c.env.DB)).drivers_accept) return err(c, "El administrador asigna las solicitudes. Avísale si puedes hacerla.", 403);
   const res = await acceptRequest(c, c.req.param("id"), b, c.get("user").id);
   if (res.status === 200) for (const a of (await admins(c.env.DB)).filter((x) => x.id !== c.get("user").id)) await notify(c.env, c.executionCtx, a, "Solicitud aceptada por conductor", `${c.get("user").name} aceptó una carrera por ${eur(cents(b.amount))}.`);
   return res;

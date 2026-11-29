@@ -184,7 +184,7 @@ async function render(fromLive) {
   const inv = location.pathname.match(/^\/invitar\/([0-9a-f]{48})$/);
   if (inv) return inviteView(inv[1]);
   if (!S.me) {
-    try { const r = await api("/me"); S.me = r.user; S.unread = r.unread; } catch { S.me = null; }
+    try { const r = await api("/me"); S.me = r.user; S.unread = r.unread; S.viewer = r.viewer; } catch { S.me = null; }
   }
   if (!S.me) return loginView();
   document.body.classList.remove("auth");
@@ -197,15 +197,19 @@ async function render(fromLive) {
       : [["inicio", "home", "Inicio"], ["carreras", "car", "Carreras"], ["pedir", "plus", ""], ["pagos", "wallet", "Pagos"], ["avisos", "bell", "Avisos"]];
   $app.innerHTML = `<header class="top"><div class="logo">${ic("car")}</div>
     <div class="t"><b>${admin ? "Panel de carreras" : "Hola, " + esc(S.me.name.split(" ")[0])}</b><span><i class="live"></i>${admin ? "Administrador · en vivo" : driver ? "Conductor · en vivo" : "En vivo"}</span></div>
+    ${admin ? `<button class="iconbtn" id="vswap" aria-label="Cambiar a vista de cliente" title="Ver como cliente">${ic("swap")}</button>` : ""}
     ${admin ? `<button class="iconbtn" id="bell" aria-label="Avisos">${ic("bell")}${S.unread ? `<span class="dot">${S.unread}</span>` : ""}</button>` : ""}
     <button class="me-btn" id="menu" aria-label="Mi perfil">${avatar(S.me.name, "sm", S.me.id, S.me.avatar_v)}</button></header>
+    ${S.viewer ? `<div class="viewbar">${ic("user")}<span>Vista de cliente: <b>${esc(S.me.name)}</b></span><button class="sm" id="vexit">${ic("back")}Volver a admin</button></div>` : ""}
     <main id="view">${skeleton()}</main>
     <nav class="bn"><div class="in">${tabs.map(([k, i, l, extra]) => k === "nuevo" || k === "pedir"
       ? `<a href="#" data-t="${k}" class="fab" aria-label="${k === "nuevo" ? "Añadir" : "Pedir carrera"}"><span class="c" data-l="${k === "nuevo" ? "Añadir" : "Pedir carrera"}">${ic(i)}</span><span class="fl">${k === "pedir" ? "Pedir" : ""}</span></a>`
       : `<a href="#" data-t="${k}" class="${S.tab === k ? "on" : ""} ${extra || ""}">${ic(i)}${l}${k === "avisos" && S.unread ? `<span class="dot" style="position:absolute;top:0;right:calc(50% - 20px);background:var(--bad);color:#fff;border-radius:9px;font-size:.62rem;padding:1px 5px">${S.unread}</span>` : ""}</a>`).join("")}</div></nav>`;
   $app.querySelectorAll("nav a").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); if (a.dataset.t === "nuevo") return quickAdd(); go(a.dataset.t); }));
   document.getElementById("menu").onclick = () => go("perfil");
+  document.getElementById("vexit")?.addEventListener("click", guard(viewExit));
   document.getElementById("bell")?.addEventListener("click", () => go("avisos"));
+  document.getElementById("vswap")?.addEventListener("click", guard(viewPicker));
   const v = document.getElementById("view");
   try {
     const views = admin
@@ -630,7 +634,7 @@ function bindRepeat(v, trips) {
   }));
 }
 async function clientePedir(v) {
-  const [r, st] = await Promise.all([api("/client/requests"), settings()]);
+  const [r, st, dv] = await Promise.all([api("/client/requests"), settings(), api("/client/drivers").catch(() => ({ items: [] }))]);
   if (st.allow_requests === false) { v.innerHTML = `<div class="card" style="margin-top:12px">${empty("inbox", "Pedir por la app no está disponible ahora", "Escríbele o llama a tu conductor para reservar.")}</div>`; return; }
   v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Pedir una carrera</h2></div>
     <form class="card" id="f"><div class="two"><div><label class="f">Fecha</label><input type="date" name="req_date" min="${today()}" value="${today()}" required></div>
@@ -638,11 +642,14 @@ async function clientePedir(v) {
     ${routeFields(S.prefill || {})}
     <div class="mut" id="geonote" style="margin-top:6px" hidden></div>
     <label class="f">Nota (opcional)</label><input name="note" placeholder="Ej.: llevo maleta, somos 3">
+    ${dv.items.length > 1 ? `<label class="f">¿Quién te lleva?</label><div class="drvpick">
+      <label><input type="radio" name="driver_id" value="" checked><span class="ic">${ic("users")}</span><span><b>El primero disponible</b><small>La ven todos los conductores</small></span></label>
+      ${dv.items.map((d) => `<label><input type="radio" name="driver_id" value="${d.id}">${avatar(d.name, "", d.id, d.avatar_v)}<span><b>${esc(d.name)}</b><small>${esc([d.vehicle, d.plate].filter(Boolean).join(" · ") || "Conductor")}${d.available ? "" : " · ahora no disponible"}</small></span></label>`).join("")}</div>` : ""}
     <button class="acc block" style="margin-top:16px">${ic("send")}Enviar solicitud</button>
-    <p class="mut" style="margin:10px 0 0">Te aviso cuando la confirme, con el importe.</p></form>
+    <p class="mut" style="margin:10px 0 0">Te aviso cuando la confirmen, con el importe y el conductor.</p></form>
     <div class="sec"><h2>Mis solicitudes</h2></div>
     <div class="card flush">${r.items.map((x) => `<div class="li" style="cursor:default"><div class="grow"><div class="name">${esc(x.pickup)} → ${esc(x.dropoff)}</div>
-      <div class="mut">${fdateS(x.req_date)}${x.req_time ? " · " + esc(x.req_time) : ""}${x.answer_note ? " · " + esc(x.answer_note) : ""}</div></div>
+      <div class="mut">${fdateS(x.req_date)}${x.req_time ? " · " + esc(x.req_time) : ""} · ${x.pref_driver_name ? "con " + esc(x.pref_driver_name) : "cualquier conductor"}${x.answer_note ? " · " + esc(x.answer_note) : ""}</div></div>
       <div style="text-align:right">${reqChip(x.status)}${x.status === "pending" ? `<div><button class="danger sm" style="margin-top:6px" data-cancel="${x.id}">Cancelar</button></div>` : ""}</div></div>`).join("") || empty("inbox", "Sin solicitudes", "Cuando pidas una carrera aparecerá aquí.")}</div>`;
   const pre = S.prefill; S.prefill = null;
   const rt = await bindRoute(v.querySelector("#f"));
@@ -691,6 +698,7 @@ async function adminInicio(v) {
     <div class="stat"><div class="k">${ic("chart")}Neto del mes</div><div class="v ${net >= 0 ? "ok" : "bad"}">${eur(net)}</div></div></div>
     ${rq.items.length ? `<div class="sec"><h2>Solicitudes nuevas <span class="chip warn">${rq.items.length}</span></h2></div>${rq.items.map((r) => `<div class="card req">
       <div class="row">${avatar(r.client_name, "", r.client_id, r.client_avatar_v)}<div class="grow"><b>${esc(r.client_name)}</b><div class="mut">${fdateS(r.req_date)}${r.req_time ? " · " + esc(r.req_time) : ""}</div></div>${reqChip(r.status)}</div>
+      <div style="margin-top:8px">${r.pref_driver_id ? `<span class="chip acc">${ic("user")}Eligió a: ${esc(r.pref_driver_name || "conductor")}</span>` : `<span class="chip n">Cualquier conductor</span>`}</div>
       <div class="route" style="margin-top:10px"><div class="rail"><i></i><s></s><u></u></div><div class="pl"><small>Recogida</small>${esc(r.pickup)}</div><div></div><div class="pl"><small>Destino</small>${esc(r.dropoff)}</div></div>
       ${r.note ? `<div class="mut" style="margin-top:8px">“${esc(r.note)}”</div>` : ""}
       <div class="minimap" data-map="${r.id}"></div>
@@ -731,7 +739,7 @@ async function acceptRequest(r) {
   modal(`<h2>Aceptar carrera</h2><p class="mut">${esc(r.client_name)} · ${fdateS(r.req_date)}${r.req_time ? " · " + esc(r.req_time) : ""}<br>${esc(r.pickup)} → ${esc(r.dropoff)}</p>
     ${km !== null ? `<div class="dist">${ic("map")}<span>≈ <b>${km.toFixed(1).replace(".", ",")} km</b> por carretera (estimado)${sug !== null ? ` · Tarifa sugerida <b>${eur(sug * 100)}</b>${tf.why.length ? ` <small>(${esc(tf.why.join(", "))})</small>` : ""}` : ` · Configura tu tarifa en «Mi cuenta» para ver un precio sugerido`}</span></div>` : ""}
     <form id="f"><label class="f">Importe (€)</label><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${sug ?? ""}" required>
-    ${drv ? "" : `<label class="f">¿Quién la hace?</label><select name="driver_id">${staff.items.map((d) => `<option value="${d.id}" ${!d.staff ? "selected" : ""}>${esc(d.staff ? d.name : d.name + " (yo)")}${d.staff && !d.available ? " · no disponible" : ""}</option>`).join("")}<option value="">Sin asignar</option></select>`}
+    ${drv ? "" : `<label class="f">¿Quién la hace?</label><select name="driver_id">${staff.items.map((d) => `<option value="${d.id}" ${(r.pref_driver_id ? d.id === r.pref_driver_id : !d.staff) ? "selected" : ""}>${esc(d.staff ? d.name : d.name + " (yo)")}${d.staff && !d.available ? " · no disponible" : ""}</option>`).join("")}<option value="">Sin asignar</option></select>`}
     <label class="f">Mensaje para el cliente (opcional)</label><input name="note" placeholder="Ej.: paso 10 minutos antes">
     <button class="ok block" style="margin-top:16px">${ic("check")}${drv ? "Aceptar: la hago yo" : "Confirmar y registrar carrera"}</button></form>`, (m) => {
     m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api(drv ? `/drv/requests/${r.id}/accept` : `/admin/requests/${r.id}/accept`, "POST", formData(e.target)); m.remove(); toast("Carrera confirmada"); render(); });
@@ -842,7 +850,8 @@ async function clienteDetalle(v) {
       <button class="tile" id="pdf"><span class="ic">${ic("file")}</span>Estado</button>
       <button class="tile" id="adj"><span class="ic">${ic("edit")}</span>Ajustar saldo</button>
       <button class="tile" id="csv"><span class="ic">${ic("download")}</span>CSV</button>
-      <button class="tile" id="acc"><span class="ic">${ic("key")}</span>Acceso</button></div>
+      <button class="tile" id="acc"><span class="ic">${ic("key")}</span>Acceso</button>
+      <button class="tile" id="vas"><span class="ic">${ic("user")}</span>Ver como cliente</button></div>
     ${c.admin_note ? `<div class="card note">${ic("file")}<div><b>Notas internas</b><div>${esc(c.admin_note).replace(/\n/g, "<br>")}</div></div></div>` : ""}
     <div class="mut" style="margin:4px 2px 0">Cliente desde ${fdate(String(c.created_at).slice(0, 10))}${c.consent_at ? " · aceptó avisos" : ""}</div>
     <div id="segw"></div><div class="card" id="list"></div>`;
@@ -866,6 +875,7 @@ async function clienteDetalle(v) {
   v.querySelector("#wa").onclick = guard(() => waSend(c.id, p > 0 ? "recordatorio" : "resumen"));
   v.querySelector("#rem").onclick = guard(async () => { await api(`/admin/clients/${c.id}/reminder`, "POST", {}); toast("Recordatorio enviado"); });
   v.querySelector("#ed").onclick = () => clientEdit(c);
+  v.querySelector("#vas").onclick = guard(() => viewAs(c.id));
   v.querySelector("#acc").onclick = guard(async () => {
     if (!c.active) return toast("Activa la cuenta del cliente primero");
     if (c.pass_set && !confirm(`${c.name} ya tiene contraseña. ¿Generar un enlace nuevo para que elija otra? La actual seguirá valiendo hasta que la cambie.`)) return;
@@ -1151,12 +1161,12 @@ async function dayClose() {
 async function drvSolicitudes(v) {
   const [r, st] = await Promise.all([api("/drv/requests"), settings()]);
   v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Solicitudes abiertas</h2><span class="mut">${plural(r.items.length, "solicitud", "solicitudes")}</span></div>
-    ${r.items.map((x) => `<div class="card req"><div class="row">${avatar(x.client_name, "", x.client_id, x.client_avatar_v)}<div class="grow"><b>${esc(x.client_name)}</b><div class="mut">${fdateS(x.req_date)}${x.req_time ? " · " + esc(x.req_time) : ""}</div></div>${reqChip(x.status)}</div>
+    ${r.items.map((x) => `<div class="card req"><div class="row">${avatar(x.client_name, "", x.client_id, x.client_avatar_v)}<div class="grow"><b>${esc(x.client_name)}</b><div class="mut">${fdateS(x.req_date)}${x.req_time ? " · " + esc(x.req_time) : ""}</div></div>${x.for_me ? `<span class="chip acc">${ic("star")}Te eligió a ti</span>` : reqChip(x.status)}</div>
       <div class="route" style="margin-top:10px"><div class="rail"><i></i><s></s><u></u></div><div class="pl"><small>Recogida</small>${esc(x.pickup)}</div><div></div><div class="pl"><small>Destino</small>${esc(x.dropoff)}</div></div>
       ${x.note ? `<div class="mut" style="margin-top:8px">“${esc(x.note)}”</div>` : ""}
       <div class="minimap" data-map="${x.id}"></div>
       <div class="ft" style="margin-top:10px">${navButtons(x)}</div>
-      ${st.drivers_accept === false ? `<p class="mut" style="margin-top:10px">El administrador asigna las solicitudes.</p>` : `<button class="ok block" style="margin-top:12px" data-acc="${x.id}">${ic("check")}Aceptar esta carrera</button>`}</div>`).join("") || `<div class="card">${empty("inbox", "No hay solicitudes abiertas", "Cuando un cliente pida una carrera te llega un aviso.")}</div>`}`;
+      ${st.drivers_accept === false && !x.for_me ? `<p class="mut" style="margin-top:10px">El administrador asigna las solicitudes.</p>` : `<button class="ok block" style="margin-top:12px" data-acc="${x.id}">${ic("check")}Aceptar esta carrera</button>`}</div>`).join("") || `<div class="card">${empty("inbox", "No hay solicitudes abiertas", "Cuando un cliente pida una carrera te llega un aviso.")}</div>`}`;
   v.querySelectorAll("[data-acc]").forEach((b) => (b.onclick = () => acceptRequest(r.items.find((x) => x.id === b.dataset.acc))));
   v.querySelectorAll(".minimap[data-map]").forEach((el) => routeMap(el, r.items.find((x) => x.id === el.dataset.map)));
 }
@@ -1677,4 +1687,27 @@ async function waQueue(clients) {
 function waBind(v) {
   v.querySelectorAll("[data-watrip]").forEach((b) => (b.onclick = guard(() => waSend(b.dataset.wac, "carrera", { tripId: b.dataset.watrip }))));
   v.querySelectorAll("[data-wapay]").forEach((b) => (b.onclick = guard(() => { const id = b.dataset.wac || S.clientId; if (!id) return toast("No sé de qué cliente es este pago"); return waSend(id, "recibo", { payId: b.dataset.wapay }); })));
+}
+// ---------- Vista de cliente: el administrador usa la app como uno de sus clientes y vuelve con un toque
+async function viewAs(clientId) {
+  await api("/admin/view-as", "POST", { client_id: clientId });
+  S.me = null; S.clientId = null; S.tab = "inicio"; S.settings = null; await render(); window.scrollTo(0, 0);
+}
+async function viewExit() {
+  await api("/view-as/exit", "POST", {});
+  S.me = null; S.viewer = null; S.tab = "inicio"; S.settings = null; await render(); window.scrollTo(0, 0);
+}
+async function viewPicker() {
+  const r = await api("/admin/clients");
+  const items = r.items.filter((c) => c.active);
+  modal(`<h2>${ic("swap")} Cambiar a vista de cliente</h2><p class="mut" style="margin:0">Usas la app como ese cliente: ves lo mismo que él y puedes pedir carreras en su nombre. Su contraseña y su perfil no se pueden tocar. Vuelves con «Volver a admin».</p>
+    <div class="search" style="margin-top:12px">${ic("search")}<input type="search" id="vq" placeholder="Buscar cliente"></div>
+    <div class="card flush" id="vl" style="margin-top:10px;max-height:50vh;overflow:auto"></div>`, (m) => {
+    const draw = (q = "") => {
+      m.querySelector("#vl").innerHTML = items.filter((c) => !q || `${c.name} ${c.email} ${c.phone || ""}`.toLowerCase().includes(q)).map((c) => `<div class="li" data-v="${c.id}">${avatar(c.name, "", c.id, c.avatar_v)}<div class="grow"><div class="name">${esc(c.name)}</div><div class="mut">${esc(c.email)}</div></div><span class="chev">${ic("chev")}</span></div>`).join("") || empty("users", "Sin clientes", "Crea uno (puede ser tu propia cuenta de cliente con otro correo).");
+      m.querySelectorAll("[data-v]").forEach((el) => (el.onclick = guard(async () => { m.remove(); await viewAs(el.dataset.v); })));
+    };
+    m.querySelector("#vq").oninput = (e) => draw(e.target.value.trim().toLowerCase());
+    draw();
+  });
 }

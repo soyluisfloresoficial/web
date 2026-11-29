@@ -122,6 +122,27 @@ async function main() {
   ok((await cli("/api/client/trips?status=all")).json.items.every((x) => x.client_id === cid1), "cada cliente ve solo sus carreras");
   await adm(`/api/admin/trips/${ajena.json.id}`, "DELETE");
   ok((await cli2("/api/client/summary")).json?.pending_cents === 1200, "se retira la carrera de prueba");
+  // El cliente elige conductor al pedir
+  const adminId = (await adm("/api/me")).json.user.id;
+  ok((await cli2("/api/client/drivers")).json?.items?.some((x) => x.id === did), "el cliente ve los conductores que puede elegir");
+  const rqA = await cli2("/api/client/requests", "POST", { req_date: today, pickup: "Casa", dropoff: "Centro", driver_id: did });
+  const vis = (await drv("/api/drv/requests")).json.items.find((x) => x.id === rqA.json.id);
+  ok(vis && vis.for_me, "la solicitud dirigida al conductor le llega marcada «te eligió a ti»");
+  const rqB = await cli2("/api/client/requests", "POST", { req_date: today, pickup: "Casa", dropoff: "Centro", driver_id: adminId });
+  ok(!(await drv("/api/drv/requests")).json.items.some((x) => x.id === rqB.json.id), "otro conductor no ve la solicitud dirigida al administrador");
+  ok((await drv(`/api/drv/requests/${rqB.json.id}/accept`, "POST", { amount: 5 })).status === 403, "ni puede aceptarla");
+  ok((await cli2("/api/client/requests", "POST", { req_date: today, pickup: "A", dropoff: "B", driver_id: cid1 })).status === 400, "no se puede elegir como conductor a alguien que no lo es");
+  ok((await cli2("/api/client/requests")).json.items.find((x) => x.id === rqA.json.id)?.pref_driver_name === "Conductor Prueba", "el cliente ve a quién eligió");
+  ok((await adm("/api/admin/requests")).json.items.find((x) => x.id === rqB.json.id)?.pref_driver_name === "Yo", "el administrador ve que lo eligieron a él");
+  for (const x of [rqA, rqB]) await cli2(`/api/client/requests/${x.json.id}/cancel`, "POST", {});
+  // Vista de cliente del administrador
+  ok((await drv("/api/admin/view-as", "POST", { client_id: cid1 })).status === 403, "un conductor no puede usar la vista de cliente");
+  ok((await adm("/api/admin/view-as", "POST", { client_id: cid1 })).status === 200, "el administrador cambia a la vista de cliente");
+  const vme = (await adm("/api/me")).json;
+  ok(vme.user.role === "client" && vme.user.id === cid1 && vme.viewer?.id === adminId, "en la vista de cliente la app lo trata como ese cliente");
+  ok((await adm("/api/client/summary")).status === 200 && (await adm("/api/admin/clients")).status === 403, "ve los datos del cliente y no los de administrador");
+  ok((await adm("/api/password", "POST", { current: "x", next: "otra-clave-123" })).status === 403 && (await adm("/api/profile", "PATCH", { name: "X" })).status === 403, "no puede cambiar la contraseña ni el perfil del cliente");
+  ok((await adm("/api/view-as/exit", "POST", {})).status === 200 && (await adm("/api/me")).json.user.role === "admin", "vuelve a la cuenta de administrador");
 
   console.log("7. Sin cobertura, push y tarifas");
   const k = "prueba-clave-" + Date.now();
