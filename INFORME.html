@@ -813,6 +813,10 @@ footer { padding: 34px 0 60px; color: var(--suave); font-size: .86rem; border-to
   <h2>Lo que se ha hecho</h2>
   <p class="intro">Resumen del historial de GitHub. Cada punto tiene su commit en <a href="https://github.com/soyluisfloresoficial/web/commits/main" target="_blank" rel="noopener">github.com/soyluisfloresoficial/web</a>.</p>
   <div class="linea">
+    <div class="hito"><div class="fecha">29 nov</div><strong>Métricas: comparación con el periodo anterior</strong>
+      <ul>
+        <li>La API de métricas (<code>src/worker/metricas.ts</code>) devuelve también las visitas, personas y conversiones del mismo número de días justo antes (hasta 30 días; con 90 no hay datos suficientes). El panel lo usa para las flechas de subida o bajada, el resumen en palabras y el resumen semanal por correo.</li>
+      </ul></div>
     <div class="hito"><div class="fecha">29 nov</div><strong>carreras.soyluisflores.es separado de la web</strong>
       <ul>
         <li>Pedido del titular: el subdominio <code>carreras.soyluisflores.es</code> abría la web porque la ruta comodín <code>*.soyluisflores.es/*</code> del Worker <code>web</code> se quedaba con todos los subdominios.</li>

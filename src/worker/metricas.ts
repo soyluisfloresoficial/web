@@ -286,6 +286,24 @@ export async function leerMetricas(request: Request, env: EnvMetricas): Promise<
         sql(env, `SELECT blob3 AS nombre, SUM(_sample_interval) AS vistas FROM ${DATASET} WHERE blob1 = 'bot' AND ${desde} GROUP BY nombre ORDER BY vistas DESC LIMIT 12`),
       ]);
 
+    // Periodo anterior, para comparar (28/11/2026). Con 90 días no hay datos
+    // suficientes: Cloudflare guarda solo 3 meses.
+    const anterior =
+      r.dias <= 30
+        ? await (async () => {
+            const previo = `timestamp > NOW() - INTERVAL '${r.dias * 2}' DAY AND timestamp <= NOW() - INTERVAL '${r.dias}' DAY`;
+            const [res, conv] = await Promise.all([
+              sql(env, `SELECT SUM(_sample_interval) AS vistas, count(DISTINCT blob14) AS visitantes FROM ${DATASET} WHERE blob1 = 'vista' AND ${previo}`),
+              sql(env, `SELECT blob2 AS nombre, SUM(_sample_interval) AS total FROM ${DATASET} WHERE blob1 = 'conversion' AND ${previo} GROUP BY nombre`),
+            ]);
+            return {
+              vistas: num(res[0]?.["vistas"]),
+              visitantes: num(res[0]?.["visitantes"]),
+              conversiones: Object.fromEntries(conv.map((x) => [String(x["nombre"]), num(x["total"])])),
+            };
+          })().catch(() => null)
+        : null;
+
     const tiempoPorRuta = new Map(tiempos.map((t) => [String(t["nombre"]), num(t["segundos"])]));
     const lista = (filas: Fila[]) => filas.map((f) => ({ nombre: String(f["nombre"] ?? ""), vistas: num(f["vistas"]), visitantes: num(f["visitantes"]) }));
     const totalVistas = num(resumen[0]?.["vistas"]);
@@ -316,6 +334,7 @@ export async function leerMetricas(request: Request, env: EnvMetricas): Promise<
       sistemas: lista(sistemas),
       conversiones: Object.fromEntries(conversiones.map((f) => [String(f["nombre"]), num(f["total"])])),
       bots: bots.map((f) => ({ nombre: String(f["nombre"]), vistas: num(f["vistas"]) })),
+      anterior,
     });
   } catch (error) {
     console.error(JSON.stringify({ metricas: "fallo", tipo: error instanceof Error ? error.message : "desconocido" }));
