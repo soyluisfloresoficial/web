@@ -813,6 +813,11 @@ footer { padding: 34px 0 60px; color: var(--suave); font-size: .86rem; border-to
   <h2>Lo que se ha hecho</h2>
   <p class="intro">Resumen del historial de GitHub. Cada punto tiene su commit en <a href="https://github.com/soyluisfloresoficial/web/commits/main" target="_blank" rel="noopener">github.com/soyluisfloresoficial/web</a>.</p>
   <div class="linea">
+    <div class="hito"><div class="fecha">29 nov</div><strong>carreras.soyluisflores.es separado de la web</strong>
+      <ul>
+        <li>Pedido del titular: el subdominio <code>carreras.soyluisflores.es</code> abría la web porque la ruta comodín <code>*.soyluisflores.es/*</code> del Worker <code>web</code> se quedaba con todos los subdominios.</li>
+        <li>Solución: el Worker de la web reenvía las visitas de ese subdominio al Worker <code>carreras</code> (la app de control de carreras) con un service binding (<code>CARRERAS</code> en <code>wrangler.jsonc</code>). La web, el panel y el resto de subdominios no cambian.</li>
+      </ul></div>
     <div class="hito"><div class="fecha">29 nov</div><strong>Reels v8: copys enlazados a la web</strong>
       <ul>
         <li>Pedido del titular: mejorar los 14 videos y que copys y recursos salgan desde la web. Los copys de Instagram y Facebook en <code>video/copys/</code> suman el enlace a <code>soyluisflores.es/recursos</code> (Facebook con la URL directa del recurso); los videos v8 cierran con «También en soyluisflores.es/recursos».</li>

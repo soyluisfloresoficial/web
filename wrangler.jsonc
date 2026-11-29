@@ -67,6 +67,10 @@
   // Workers AI: la voz de Flora (Deepgram Aura-2 en español). Se cobra en la
   // cuenta de Cloudflare, sin claves aparte.
   "ai": { "binding": "AI" },
+  // App de carreras (29/11/2026): carreras.soyluisflores.es lo atiende el Worker
+  // «carreras» (repositorio aparte, carpeta carreras-app). La ruta comodín
+  // *.soyluisflores.es/* trae la visita a la web y esta se la reenvía por aquí.
+  "services": [{ "binding": "CARRERAS", "service": "carreras" }],
   // Horario de la agenda que se edita desde el panel (AGENDA.md). Manda
   // sobre los valores de src/data/agenda.ts.
   // Métricas propias de la web para el panel (src/worker/metricas.ts). Sin IP

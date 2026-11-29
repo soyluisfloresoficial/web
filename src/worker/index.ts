@@ -45,6 +45,8 @@ interface Env extends EnvAgenda, EnvSuscripciones, EnvVoz, EnvMetricas {
   /** Solo para pruebas locales contra un servidor simulado. */
   ANTHROPIC_BASE_URL?: string;
   LIMITE_CHAT?: { limit(opciones: { key: string }): Promise<{ success: boolean }> };
+  /** App de carreras (Worker «carreras»), enlazada por service binding (29/11/2026). */
+  CARRERAS?: { fetch(request: Request): Promise<Response> };
 }
 
 // Ahorro (2/11/2026): Haiku 5.5 cuesta 0,10 $ / 0,50 $ por millón de tokens,
@@ -360,7 +362,13 @@ async function chat(request: Request, env: Env, ctx: ExecutionContext): Promise<
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const { pathname, hostname } = new URL(request.url);
+    // carreras.soyluisflores.es es la app de carreras, no la web: la ruta comodín
+    // *.soyluisflores.es/* trae aquí la visita y se la pasamos tal cual al Worker «carreras».
+    if (hostname === "carreras.soyluisflores.es") {
+      if (env.CARRERAS) return env.CARRERAS.fetch(request);
+      return new Response("La app de carreras no está disponible ahora mismo.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
     if (pathname === "/api/chat") return chat(request, env, ctx);
     if (pathname === "/api/voz") return voz(request, env, json, origenPermitido, ctx);
     if (pathname === "/api/agenda") return agenda(request, env, json, origenPermitido, ctx);
