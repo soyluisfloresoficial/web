@@ -8,6 +8,7 @@ const ok = (cond, name, extra = "") => { if (cond) { passes++; console.log("  �
 function session() {
   const jar = {};
   const call = async (path, method = "GET", body) => {
+    if (method !== "GET" && body === undefined) body = {}; // igual que la app
     const r = await fetch(BASE + path, {
       method, redirect: "manual",
       headers: { ...(body ? { "Content-Type": "application/json" } : {}), Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join("; ") },
@@ -61,6 +62,7 @@ async function main() {
   }
   ok((await drv("/api/client/trips")).status === 403, "conductor no usa la API de clientes");
   ok((await cli("/api/drv/summary")).status === 403, "cliente no usa la API de conductores");
+  ok((await fetch(BASE + "/api/logout", { method: "POST" })).status === 415, "una escritura sin JSON se rechaza (protección contra peticiones falsificadas)");
 
   console.log("4. Carreras, estados y seguimiento");
   const cid1 = c1.json.id, did = d1.json.id;
@@ -131,6 +133,57 @@ async function main() {
   ok(snap.status === 200 && snap.json?.counts?.trips === 3 && snap.json?.counts?.payments === 2, "la copia de seguridad incluye los datos");
   const au = await adm("/api/admin/audit");
   ok(au.json?.items?.length >= 10 && !JSON.stringify(au.json).includes("cliente-uno-1"), "el registro de cambios anota acciones y no guarda contraseñas");
+
+  console.log("9. Control total del administrador");
+  // permisos: solo el admin
+  for (const [m, pth] of [["PATCH", `/api/admin/payments/${pay.json.id}`], ["DELETE", `/api/admin/clients/${cid1}?confirm=BORRAR`], ["PUT", "/api/admin/config"], ["DELETE", `/api/admin/trips/${tid}/rating`]]) {
+    ok((await cli(pth, m, {})).status === 403 && (await drv(pth, m, {})).status === 403, `solo el admin puede ${m} ${pth.split("?")[0].replace(/[0-9a-f-]{36}/g, ":id")}`);
+  }
+  // editar pago: importe y reparto
+  const c3 = await adm("/api/admin/clients", "POST", { name: "Cliente Tres", email: "tres@prueba.es" });
+  const cid3 = c3.json.id;
+  await adm("/api/admin/trips", "POST", { client_id: cid3, trip_date: "2026-01-10", pickup: "A", dropoff: "B", amount: 10 });
+  await adm("/api/admin/trips", "POST", { client_id: cid3, trip_date: "2026-01-11", pickup: "C", dropoff: "D", amount: 15 });
+  const p3 = await adm("/api/admin/payments", "POST", { client_id: cid3, amount: 10, method: "Efectivo" });
+  ok((await adm(`/api/admin/payments/${p3.json.id}`, "PATCH", { amount: 20, method: "Bizum", note: "corregido" })).status === 200, "el admin edita importe, método y nota de un pago");
+  const det3 = await adm(`/api/admin/clients/${cid3}`);
+  ok(det3.json.totals.pending_cents === 500 && det3.json.payments[0].method === "Bizum", "el pago editado se reparte de nuevo (debe 5 €)");
+  ok((await adm(`/api/admin/payments/${p3.json.id}`, "PATCH", { amount: 999 })).status === 400 && (await adm(`/api/admin/clients/${cid3}`)).json.totals.pending_cents === 500, "un importe mayor que la deuda se rechaza y no rompe nada");
+  // editar gasto
+  const ex = (await adm("/api/admin/expenses")).json.items[0];
+  ok((await adm(`/api/admin/expenses/${ex.id}`, "PATCH", { amount: 33, category: "Peajes", note: "editado" })).status === 200 && (await adm("/api/admin/expenses")).json.items.find((x) => x.id === ex.id).amount_cents === 3300, "el admin edita un gasto");
+  // solicitudes: editar y borrar
+  const rq2 = await cli("/api/client/requests", "POST", { req_date: today, pickup: "P1", dropoff: "D1" });
+  ok((await adm(`/api/admin/requests/${rq2.json.id}`, "PATCH", { pickup: "P2", req_time: "12:30" })).status === 200 && (await adm("/api/admin/requests")).json.items.find((x) => x.id === rq2.json.id)?.pickup === "P2", "el admin edita una solicitud");
+  ok((await adm(`/api/admin/requests/${rq2.json.id}`, "DELETE")).status === 200 && !(await adm("/api/admin/requests")).json.items.find((x) => x.id === rq2.json.id), "el admin borra una solicitud");
+  // valoración
+  ok((await adm(`/api/admin/trips/${tid}/rating`, "DELETE")).status === 200 && (await cli("/api/client/trips")).json.items.find((x) => x.id === tid)?.rating == null, "el admin quita una valoración");
+  // borrar carrera con pagos (forzado)
+  const t3 = det3.json.trips.find((x) => x.paid_cents > 0);
+  ok((await adm(`/api/admin/trips/${t3.id}`, "DELETE")).status === 409, "borrar una carrera pagada pide confirmación");
+  ok((await adm(`/api/admin/trips/${t3.id}?force=1`, "DELETE")).status === 200, "con confirmación se borra la carrera pagada");
+  // configuración general
+  const cf = await adm("/api/admin/config", "PUT", { pay_methods: ["Efectivo", "PayPal"], exp_categories: ["Gasolina", "Taller"], reminder_days: 10, allow_requests: false, drivers_accept: false });
+  ok(cf.json?.pay_methods?.includes("PayPal") && cf.json.reminder_days === 10, "se guardan métodos de pago, categorías y días de recordatorio");
+  ok((await cli("/api/client/requests", "POST", { req_date: today, pickup: "X", dropoff: "Y" })).status === 403, "con «pedir carreras» desactivado, el cliente no puede pedir");
+  const rq3 = await cli2("/api/client/requests", "POST", { req_date: today, pickup: "X", dropoff: "Y" });
+  ok(rq3.status === 403, "la desactivación vale para todos los clientes");
+  await adm("/api/admin/config", "PUT", { pay_methods: ["Efectivo"], exp_categories: ["Gasolina"], reminder_days: 7, allow_requests: true, drivers_accept: false });
+  const rq4 = await cli2("/api/client/requests", "POST", { req_date: today, pickup: "X", dropoff: "Y" });
+  ok((await drv(`/api/drv/requests/${rq4.json.id}/accept`, "POST", { amount: 5 })).status === 403, "con «conductores aceptan» desactivado, el conductor no puede aceptar");
+  await adm("/api/admin/config", "PUT", { pay_methods: ["Efectivo", "Bizum"], exp_categories: ["Combustible", "Otros"], reminder_days: 7, allow_requests: true, drivers_accept: true });
+  // avisos
+  const nts = (await cli("/api/notifications")).json.items;
+  ok((await cli(`/api/notifications/${nts[0].id}`, "DELETE")).status === 200 && (await cli("/api/notifications")).json.items.length === nts.length - 1, "cada usuario borra un aviso suyo");
+  ok((await cli("/api/notifications", "DELETE")).status === 200 && (await cli("/api/notifications")).json.items.length === 0, "y puede borrarlos todos");
+  // eliminar conductor y cliente
+  await drv("/api/drv/payments", "POST", { client_id: c2.json.id, amount: 1, method: "Efectivo" });
+  ok((await adm(`/api/admin/drivers/${did}?confirm=BORRAR`, "DELETE")).status === 409, "no se elimina un conductor con caja sin liquidar");
+  await adm(`/api/admin/drivers/${did}/settle`, "POST", {});
+  ok((await adm(`/api/admin/drivers/${did}`, "DELETE")).status === 400, "eliminar exige escribir BORRAR");
+  ok((await adm(`/api/admin/drivers/${did}?confirm=BORRAR`, "DELETE")).status === 200 && (await drv("/api/me")).status === 401, "el admin elimina al conductor y su sesión deja de valer");
+  ok((await adm("/api/admin/trips?status=all")).json.items.some((x) => x.id === tid && !x.driver_id), "sus carreras se conservan sin conductor");
+  ok((await adm(`/api/admin/clients/${cid3}?confirm=BORRAR`, "DELETE")).status === 200 && (await adm(`/api/admin/clients/${cid3}`)).status === 404, "el admin elimina un cliente con todos sus datos");
 
   console.log(`\nResultado: ${passes} correctas, ${fails} fallidas`);
   process.exit(fails ? 1 : 0);

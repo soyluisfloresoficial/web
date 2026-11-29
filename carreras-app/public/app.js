@@ -107,6 +107,7 @@ window.addEventListener("online", flushQueue);
 window.addEventListener("offline", offlineBar);
 setInterval(flushQueue, 20000);
 async function api(path, method = "GET", body) {
+  if (method !== "GET" && body === undefined) body = {}; // el servidor exige JSON en toda escritura (protección CSRF)
   const driver = S.me && S.me.role === "driver";
   if (driver && method === "POST" && OFFLINE_OK.test(path) && body && !body.client_key) body = { ...body, client_key: uid() };
   let r;
@@ -139,6 +140,8 @@ function modal(html, onMount, onClose) {
   onMount && onMount(m);
   return m;
 }
+// Confirmación fuerte para acciones irreversibles (hay que escribir BORRAR)
+const confirmBorrar = (que) => (prompt(`Esto ${que} y no se puede deshacer (salvo restaurando una copia de seguridad).\n\nEscribe BORRAR para confirmar:`) || "").trim().toUpperCase() === "BORRAR";
 const empty = (icon, title, text = "") => `<div class="empty"><div class="ic">${ic(icon)}</div><b>${title}</b>${text}</div>`;
 const skeleton = () => `<div class="sk" style="height:170px;border-radius:24px"></div><div class="stats"><div class="sk" style="height:76px"></div><div class="sk" style="height:76px"></div></div><div class="sk" style="height:220px"></div>`;
 // ---------- En vivo: consulta una firma ligera cada 15 s y refresca si algo cambió
@@ -322,6 +325,14 @@ async function perfilView(v) {
     <div class="sec"><h2>Avisos en este móvil</h2></div>
     <div class="card" id="pushc"><div class="row"><div class="grow"><b id="pushs">Comprobando…</b><div class="mut">Te suena el móvil con cada aviso aunque la app esté cerrada.</div></div><button class="ghost sm" id="pushb" hidden></button></div>
       <p class="mut" style="margin:8px 0 0;font-size:.8rem">En iPhone funciona si añades la app a la pantalla de inicio (Compartir → Añadir a pantalla de inicio).</p></div>
+    ${admin ? `<div class="sec"><h2>Configuración general</h2></div>
+    <form class="card" id="cfg"><p class="mut" style="margin:0">Separa los elementos con comas.</p>
+      <label class="f">Métodos de pago</label><input name="pay_methods" placeholder="Efectivo, Bizum, Transferencia">
+      <label class="f">Categorías de gasto</label><input name="exp_categories" placeholder="Combustible, Mantenimiento, Peajes">
+      <label class="f">Días sin pagar antes del recordatorio automático (lunes)</label><input name="reminder_days" type="number" min="1" max="60" inputmode="numeric">
+      <label class="check"><input type="checkbox" name="allow_requests">Los clientes pueden pedir carreras desde la app</label>
+      <label class="check"><input type="checkbox" name="drivers_accept">Los conductores pueden aceptar solicitudes ellos mismos</label>
+      <button class="ghost block" style="margin-top:10px">${ic("check")}Guardar configuración</button></form>` : ""}
     <div class="sec"><h2>Seguridad</h2></div>
     <form class="card" id="pw"><label class="f">Contraseña actual</label><input name="current" type="password" autocomplete="current-password" required>
       <label class="f">Nueva contraseña (mínimo 10 caracteres)</label><input name="next" type="password" minlength="10" autocomplete="new-password" required>
@@ -379,8 +390,9 @@ async function perfilView(v) {
       v.querySelector("#bklist").innerHTML = r.items.map((x) => `<div class="li" style="cursor:default"><div class="av" style="background:var(--info-bg);color:var(--info)">${ic("file")}</div>
         <div class="grow"><div class="name">${new Date(x.created_at).toLocaleString("es-ES", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
         <div class="mut">${x.counts ? `${plural(x.counts.users, "usuario", "usuarios")} · ${plural(x.counts.trips, "carrera", "carreras")} · ${plural(x.counts.payments, "pago", "pagos")}` : ""} · ${Math.max(1, Math.round((x.bytes || 0) / 1024))} KB</div></div>
-        <a class="btn ghost sm" href="/api/admin/backups/${encodeURIComponent(x.key)}" download aria-label="Descargar">${ic("download")}</a></div>`).join("") || `<div class="mut">Aún no hay copias guardadas. La primera se hace el lunes o con «Crear copia».</div>`;
+        <a class="btn ghost sm" href="/api/admin/backups/${encodeURIComponent(x.key)}" download aria-label="Descargar">${ic("download")}</a><button class="danger sm" data-bdel="${esc(x.key)}" aria-label="Borrar copia">${ic("trash")}</button></div>`).join("") || `<div class="mut">Aún no hay copias guardadas. La primera se hace el lunes o con «Crear copia».</div>`;
     };
+    v.querySelector("#bklist").addEventListener("click", guard(async (e) => { const b = e.target.closest("[data-bdel]"); if (!b) return; if (confirm("¿Borrar esta copia de seguridad?")) { await api("/admin/backups/" + encodeURIComponent(b.dataset.bdel), "DELETE"); toast("Copia borrada"); drawBk(); } }));
     v.querySelector("#bknew").onclick = guard(async (e) => { e.currentTarget.disabled = true; try { await api("/admin/backups", "POST", {}); toast("Copia creada"); await drawBk(); } finally { e.currentTarget && (e.currentTarget.disabled = false); } });
     drawBk();
   }
@@ -398,6 +410,19 @@ async function perfilView(v) {
     bEl.onclick = guard(async () => { bEl.disabled = true; try { st0 === "on" ? await pushDisable() : await pushEnable(); toast(st0 === "on" ? "Avisos desactivados" : "Avisos activados"); } finally { bEl.disabled = false; drawPush(); } });
   };
   drawPush();
+  if (admin) {
+    const f = v.querySelector("#cfg");
+    api("/admin/config").then((cf) => {
+      f.pay_methods.value = cf.pay_methods.join(", "); f.exp_categories.value = cf.exp_categories.join(", "); f.reminder_days.value = cf.reminder_days;
+      f.allow_requests.checked = cf.allow_requests; f.drivers_accept.checked = cf.drivers_accept;
+    });
+    f.onsubmit = guard(async (e) => {
+      e.preventDefault();
+      const split = (x) => x.split(",").map((y) => y.trim()).filter(Boolean);
+      await api("/admin/config", "PUT", { pay_methods: split(f.pay_methods.value), exp_categories: split(f.exp_categories.value), reminder_days: f.reminder_days.value, allow_requests: f.allow_requests.checked, drivers_accept: f.drivers_accept.checked });
+      S.settings = null; toast("Configuración guardada");
+    });
+  }
   fetch("/api/health").then((r) => r.json()).then((h) => { const el = v.querySelector("#ver"); if (el) el.textContent = "versión " + h.build; }).catch(() => {});
   v.querySelector("#audit")?.addEventListener("click", guard(auditModal));
 }
@@ -437,8 +462,9 @@ function tripCard(t, opts = {}) {
       <div class="price"><div class="amt">${eur(t.amount_cents)}</div>${t.pending_cents > 0 && t.paid_cents > 0 ? `<div class="mut">Debe ${eur(t.pending_cents)}</div>` : ""}</div>
       <div class="pl"><small>Destino</small>${esc(t.dropoff)}</div></div>
     ${t.paid_cents > 0 && t.pending_cents > 0 ? `<div class="bar"><b style="width:${pct}%"></b></div>` : ""}
-    ${t.notes || (t.pending_cents === 0 && t.last_pay_date) || opts.admin ? `<div class="ft">
+    ${t.notes || t.rating || (t.pending_cents === 0 && t.last_pay_date) || opts.admin ? `<div class="ft">
       ${t.notes ? `<span class="mut">${esc(t.notes)}</span>` : ""}
+      ${t.rating ? `<span class="chip ok">★ ${t.rating}${t.rating_note ? " · " + esc(t.rating_note.slice(0, 40)) : ""}</span>${opts.admin ? `<button class="ghost sm" data-unrate="${t.id}" aria-label="Quitar valoración">${ic("x")}</button>` : ""}` : ""}
       ${t.pending_cents === 0 && t.last_pay_date ? `<span class="mut">Pagada el ${fdate(t.last_pay_date)}</span>` : ""}
       <span class="grow"></span>
       ${opts.admin ? `<button class="ghost sm" data-edit="${t.id}">${ic("edit")}Editar</button><button class="danger sm" data-del="${t.id}" aria-label="Borrar">${ic("trash")}</button>` : ""}</div>` : ""}
@@ -451,7 +477,7 @@ const payItem = (p, admin) => `<div class="li" style="cursor:default"><div class
   <div class="mut">${fdate(p.pay_date)}${p.note ? " · " + esc(p.note) : ""}</div>
   ${p.applied_to ? `<div class="mut" style="font-size:.78rem">Aplicado a: ${esc(p.applied_to).replace(/\d{4}-\d{2}-\d{2}/g, (d) => fdate(d)).replace(/ \| /g, "; ")}</div>` : ""}</div>
   <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><a class="btn ghost sm" href="/api/receipt/${p.id}" target="_blank" rel="noopener">${ic("file")}Recibo${p.receipt_no ? " " + p.receipt_no : ""}</a>
-  ${admin ? `<button class="danger sm" data-delpay="${p.id}">Anular</button>` : ""}</div></div>`;
+  ${admin ? `<button class="ghost sm" data-editpay="${p.id}">${ic("edit")}Editar</button><button class="danger sm" data-delpay="${p.id}">Anular</button>` : ""}</div></div>`;
 function seg(options, cur, cb) {
   const el = document.createElement("div");
   el.className = "seg";
@@ -595,7 +621,8 @@ function bindRepeat(v, trips) {
   }));
 }
 async function clientePedir(v) {
-  const r = await api("/client/requests");
+  const [r, st] = await Promise.all([api("/client/requests"), settings()]);
+  if (st.allow_requests === false) { v.innerHTML = `<div class="card" style="margin-top:12px">${empty("inbox", "Pedir por la app no está disponible ahora", "Escríbele o llama a tu conductor para reservar.")}</div>`; return; }
   v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Pedir una carrera</h2></div>
     <form class="card" id="f"><div class="two"><div><label class="f">Fecha</label><input type="date" name="req_date" min="${today()}" value="${today()}" required></div>
     <div><label class="f">Hora</label><input type="time" name="req_time"></div></div>
@@ -638,7 +665,9 @@ async function clientePagos(v) {
 async function avisosView(v) {
   const r = await api("/notifications");
   const nIcon = (t) => /pago/i.test(t) ? "check" : /solicitud|confirmada|disponible/i.test(t) ? "inbox" : /recordatorio/i.test(t) ? "clock" : "car";
-  v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Avisos</h2></div><div class="card flush">${r.items.map((n) => `<div class="nt ${n.read ? "" : "new"}"><div class="ic">${ic(nIcon(n.title))}</div><div><b>${esc(n.title)}</b><div style="font-size:.9rem">${esc(n.body)}</div><div class="mut">${fdt(n.created_at)}</div></div></div>`).join("") || empty("bell", "Sin avisos", "Aquí llegan las carreras nuevas, los pagos y los recordatorios.")}</div>`;
+  v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Avisos</h2>${r.items.length ? `<a id="delall">Borrar todos</a>` : ""}</div><div class="card flush">${r.items.map((n) => `<div class="nt ${n.read ? "" : "new"}"><div class="ic">${ic(nIcon(n.title))}</div><div class="grow"><b>${esc(n.title)}</b><div style="font-size:.9rem">${esc(n.body)}</div><div class="mut">${fdt(n.created_at)}</div></div><button class="ghost sm" data-ndel="${n.id}" aria-label="Borrar aviso">${ic("x")}</button></div>`).join("") || empty("bell", "Sin avisos", "Aquí llegan las carreras nuevas, los pagos y los recordatorios.")}</div>`;
+  v.querySelectorAll("[data-ndel]").forEach((b) => (b.onclick = guard(async () => { await api("/notifications/" + b.dataset.ndel, "DELETE"); b.closest(".nt").remove(); })));
+  v.querySelector("#delall")?.addEventListener("click", guard(async () => { if (confirm("¿Borrar todos tus avisos?")) { await api("/notifications", "DELETE"); toast("Avisos borrados"); render(); } }));
   if (S.unread) { await api("/notifications/read", "POST", {}); S.unread = 0; document.querySelectorAll(".dot").forEach((d) => d.remove()); }
 }
 
@@ -657,6 +686,7 @@ async function adminInicio(v) {
       ${r.note ? `<div class="mut" style="margin-top:8px">“${esc(r.note)}”</div>` : ""}
       <div class="minimap" data-map="${r.id}"></div>
       <div class="ft" style="margin-top:10px">${navButtons(r)}</div>
+      <div class="ft" style="margin-top:6px"><button class="ghost sm" data-redit="${r.id}">${ic("edit")}Editar</button><button class="danger sm" data-rdel="${r.id}">${ic("trash")}Borrar</button></div>
       <div class="acts"><button class="danger" data-rej="${r.id}">${ic("x")}Rechazar</button><button class="ok" data-acc="${r.id}">${ic("check")}Aceptar</button></div></div>`).join("")}` : ""}
     ${up.items.length ? `<div class="sec"><h2>Próximas carreras</h2><span class="mut">Hoy y siguientes</span></div><div class="card">${up.items.map((x) => tripCard(x, { admin: true, client: x.client_name, compact: true })).join("")}</div>` : ""}
     <div class="sec"><h2>Últimos 6 meses</h2></div><div class="card">${barChart(s.series)}</div>
@@ -667,6 +697,8 @@ async function adminInicio(v) {
   v.querySelector("#vc").onclick = () => go("clientes");
   v.querySelectorAll("[data-acc]").forEach((b) => (b.onclick = () => acceptRequest(rq.items.find((r) => r.id === b.dataset.acc))));
   v.querySelectorAll("[data-rej]").forEach((b) => (b.onclick = () => rejectRequest(b.dataset.rej)));
+  v.querySelectorAll("[data-rdel]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Borrar esta solicitud sin avisar al cliente? (Si quieres avisarle, usa «Rechazar».)")) { await api("/admin/requests/" + b.dataset.rdel, "DELETE"); toast("Solicitud borrada"); render(); } })));
+  v.querySelectorAll("[data-redit]").forEach((b) => (b.onclick = () => requestEdit(rq.items.find((r) => r.id === b.dataset.redit))));
   v.querySelectorAll(".minimap[data-map]").forEach((el) => routeMap(el, rq.items.find((r) => r.id === el.dataset.map)));
   bindTripActions(v, up.items);
   const load = guard(async () => {
@@ -693,6 +725,16 @@ async function acceptRequest(r) {
     <label class="f">Mensaje para el cliente (opcional)</label><input name="note" placeholder="Ej.: paso 10 minutos antes">
     <button class="ok block" style="margin-top:16px">${ic("check")}${drv ? "Aceptar: la hago yo" : "Confirmar y registrar carrera"}</button></form>`, (m) => {
     m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api(drv ? `/drv/requests/${r.id}/accept` : `/admin/requests/${r.id}/accept`, "POST", formData(e.target)); m.remove(); toast("Carrera confirmada"); render(); });
+  });
+}
+function requestEdit(r) {
+  modal(`<h2>Editar solicitud</h2><p class="mut" style="margin:0">${esc(r.client_name)}</p><form id="f">
+    <div class="two"><div><label class="f">Fecha</label><input type="date" name="req_date" value="${r.req_date}" required></div><div><label class="f">Hora</label><input type="time" name="req_time" value="${esc(r.req_time || "")}"></div></div>
+    ${routeFields(r, ["Recogida", "Destino"])}
+    <label class="f">Nota</label><input name="note" value="${esc(r.note || "")}">
+    <button class="block" style="margin-top:14px">${ic("check")}Guardar cambios</button></form>`, async (m) => {
+    await bindRoute(m.querySelector("#f"), { admin: true });
+    m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api("/admin/requests/" + r.id, "PATCH", formData(e.target)); m.remove(); toast("Solicitud actualizada"); render(); });
   });
 }
 function rejectRequest(id) {
@@ -750,7 +792,16 @@ async function adminCarreras(v) {
 }
 function bindTripActions(v, trips) {
   v.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => tripForm(trips.find((t) => t.id === b.dataset.edit))));
-  v.querySelectorAll("[data-del]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Borrar esta carrera?")) { await api("/admin/trips/" + b.dataset.del, "DELETE"); toast("Carrera borrada"); render(); } })));
+  v.querySelectorAll("[data-del]").forEach((b) => (b.onclick = guard(async () => {
+    const t = trips.find((x) => x.id === b.dataset.del);
+    if (t && t.paid_cents > 0) {
+      if (!confirm(`Esta carrera tiene ${eur(t.paid_cents)} pagados. Si la borras, ese dinero queda como saldo a favor del cliente. ¿Borrarla?`)) return;
+      await api("/admin/trips/" + b.dataset.del + "?force=1", "DELETE");
+    } else { if (!confirm("¿Borrar esta carrera?")) return; await api("/admin/trips/" + b.dataset.del, "DELETE"); }
+    toast("Carrera borrada"); render();
+  })));
+  v.querySelectorAll("[data-unrate]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Quitar esta valoración?")) { await api(`/admin/trips/${b.dataset.unrate}/rating`, "DELETE"); toast("Valoración quitada"); render(); } })));
+  v.querySelectorAll("[data-editpay]").forEach((b) => (b.onclick = () => payEdit(b.dataset.editpay)));
   v.querySelectorAll("[data-delpay]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Anular este pago? Sus carreras vuelven a quedar pendientes.")) { await api("/admin/payments/" + b.dataset.delpay, "DELETE"); toast("Pago anulado"); render(); } })));
 }
 let dTab = "trips";
@@ -823,10 +874,11 @@ async function adminGastos(v) {
     <div class="sec"><h2>Movimientos</h2></div>
     <div class="card flush">${g.items.map((e) => `<div class="li" style="cursor:default"><div class="av" style="background:var(--warn-bg);color:var(--warn)">${ic(e.category === "Combustible" ? "fuel" : "receipt")}</div>
       <div class="grow"><div class="name">${esc(e.category)}</div><div class="mut">${fdate(e.exp_date)}${e.note ? " · " + esc(e.note) : ""}</div></div><span class="amt">${eur(e.amount_cents)}</span>
-      <button class="danger sm" data-dg="${e.id}" aria-label="Borrar gasto">${ic("trash")}</button></div>`).join("") || empty("receipt", "Sin gastos este mes", "Registra combustible, mantenimiento o peajes para ver tu beneficio real.")}</div>`;
+      <button class="ghost sm" data-eg="${e.id}" aria-label="Editar gasto">${ic("edit")}</button><button class="danger sm" data-dg="${e.id}" aria-label="Borrar gasto">${ic("trash")}</button></div>`).join("") || empty("receipt", "Sin gastos este mes", "Registra combustible, mantenimiento o peajes para ver tu beneficio real.")}</div>`;
   v.querySelector("#gm").onchange = (e) => { S.gMonth = e.target.value; render(); };
   v.querySelector("#ng").onclick = () => expenseForm(g.categories);
   v.querySelectorAll("[data-dg]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Borrar este gasto?")) { await api("/admin/expenses/" + b.dataset.dg, "DELETE"); toast("Gasto borrado"); render(); } })));
+  v.querySelectorAll("[data-eg]").forEach((b) => (b.onclick = () => expenseForm(g.categories, g.items.find((x) => x.id === b.dataset.eg))));
 }
 
 // ---------- Admin: conductores
@@ -876,6 +928,7 @@ function driverEdit(d) {
     <div class="two"><div><label class="f">Vehículo</label><input name="vehicle" value="${esc(d.driver_vehicle || "")}"></div><div><label class="f">Matrícula</label><input name="plate" value="${esc(d.driver_plate || "")}"></div></div>
     <label class="f">Comisión (%)</label><input name="commission_pct" type="number" min="0" max="100" step="1" value="${d.commission_pct || 0}">
     <label class="check"><input type="checkbox" name="active" ${d.active ? "checked" : ""}>Cuenta activa</label>
+    <div class="dz"><b>Zona peligrosa</b><p class="mut">Elimina la cuenta del conductor. Sus carreras se conservan sin conductor asignado. Antes tiene que tener la caja liquidada.</p><button class="danger block" type="button" id="deld">${ic("trash")}Eliminar conductor</button></div>
     <div class="two" style="margin-top:12px"><button class="ghost" type="button" id="acc">${ic("key")}Enlace de acceso</button><button>${ic("check")}Guardar</button></div></form>`, async (m) => {
     if (d.cash_count) {
       const c = await api(`/admin/drivers/${d.id}/cash`);
@@ -886,6 +939,7 @@ function driverEdit(d) {
       if (!confirm(`¿Confirmas que ${d.name} te entregó ${eur(d.cash_cents)}?`)) return;
       await api(`/admin/drivers/${d.id}/settle`, "POST", {}); m.remove(); toast("Caja liquidada"); render();
     }));
+    m.querySelector("#deld").onclick = guard(async () => { if (!confirmBorrar(`eliminará la cuenta de ${d.name}`)) return toast("No se eliminó"); await api(`/admin/drivers/${d.id}?confirm=BORRAR`, "DELETE"); m.remove(); toast("Conductor eliminado"); render(); });
     m.querySelector("#acc").onclick = guard(async () => { const r = await api(`/admin/drivers/${d.id}/invite`, "POST", {}); m.remove(); shareAccess({ id: d.id, name: d.name, email: d.email, phone: d.phone }, r, "driver"); });
     m.querySelector("#f").onsubmit = guard(async (e) => {
       e.preventDefault();
@@ -994,14 +1048,14 @@ async function dayClose() {
 }
 
 async function drvSolicitudes(v) {
-  const r = await api("/drv/requests");
+  const [r, st] = await Promise.all([api("/drv/requests"), settings()]);
   v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Solicitudes abiertas</h2><span class="mut">${plural(r.items.length, "solicitud", "solicitudes")}</span></div>
     ${r.items.map((x) => `<div class="card req"><div class="row">${avatar(x.client_name, "", x.client_id, x.client_avatar_v)}<div class="grow"><b>${esc(x.client_name)}</b><div class="mut">${fdateS(x.req_date)}${x.req_time ? " · " + esc(x.req_time) : ""}</div></div>${reqChip(x.status)}</div>
       <div class="route" style="margin-top:10px"><div class="rail"><i></i><s></s><u></u></div><div class="pl"><small>Recogida</small>${esc(x.pickup)}</div><div></div><div class="pl"><small>Destino</small>${esc(x.dropoff)}</div></div>
       ${x.note ? `<div class="mut" style="margin-top:8px">“${esc(x.note)}”</div>` : ""}
       <div class="minimap" data-map="${x.id}"></div>
       <div class="ft" style="margin-top:10px">${navButtons(x)}</div>
-      <button class="ok block" style="margin-top:12px" data-acc="${x.id}">${ic("check")}Aceptar esta carrera</button></div>`).join("") || `<div class="card">${empty("inbox", "No hay solicitudes abiertas", "Cuando un cliente pida una carrera te llega un aviso.")}</div>`}`;
+      ${st.drivers_accept === false ? `<p class="mut" style="margin-top:10px">El administrador asigna las solicitudes.</p>` : `<button class="ok block" style="margin-top:12px" data-acc="${x.id}">${ic("check")}Aceptar esta carrera</button>`}</div>`).join("") || `<div class="card">${empty("inbox", "No hay solicitudes abiertas", "Cuando un cliente pida una carrera te llega un aviso.")}</div>`}`;
   v.querySelectorAll("[data-acc]").forEach((b) => (b.onclick = () => acceptRequest(r.items.find((x) => x.id === b.dataset.acc))));
   v.querySelectorAll(".minimap[data-map]").forEach((el) => routeMap(el, r.items.find((x) => x.id === el.dataset.map)));
 }
@@ -1236,7 +1290,7 @@ function quickAdd() {
       m.remove();
       const k = b.dataset.k;
       if (k === "trip") return tripForm();
-      if (k === "exp") return expenseForm(["Combustible", "Peajes", "Parking", "Lavado", "Mantenimiento", "Otros"]);
+      if (k === "exp") return expenseForm((await settings()).exp_categories || ["Combustible", "Peajes", "Parking", "Otros"]);
       const cl = (await api("/drv/clients")).items.filter((c) => c.pending_cents > 0);
       if (!cl.length) return toast("Nadie tiene saldo pendiente");
       payForm(null, [], 0, cl);
@@ -1289,12 +1343,26 @@ async function tripForm(trip, clientId) {
     });
   });
 }
+async function payEdit(id) {
+  const c = S.clientId ? await api("/admin/clients/" + S.clientId) : null;
+  const p = c?.payments.find((x) => x.id === id);
+  if (!p) return toast("Abre el pago desde la ficha del cliente");
+  const st = await settings(), methods = [...new Set([...(st.pay_methods || []), p.method])];
+  modal(`<h2>Editar pago${p.receipt_no ? " nº " + p.receipt_no : ""}</h2><p class="mut" style="margin:0">Si cambias el importe, se vuelve a repartir entre las carreras pendientes, de la más antigua a la más reciente.</p><form id="f">
+    <div class="two"><div><label class="f">Importe (€)</label><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${p.amount_cents / 100}" required></div>
+    <div><label class="f">Fecha</label><input type="date" name="pay_date" value="${p.pay_date}" required></div></div>
+    <label class="f">Método</label><select name="method">${methods.map((x) => `<option ${x === p.method ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+    <label class="f">Nota</label><input name="note" value="${esc(p.note || "")}">
+    <button class="block" style="margin-top:14px">${ic("check")}Guardar cambios</button></form>`, (m) => {
+    m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api("/admin/payments/" + id, "PATCH", formData(e.target)); m.remove(); toast("Pago actualizado"); render(); });
+  });
+}
 function payForm(clientId, pending, total, clients) {
   modal(`<h2>Registrar pago</h2>${clients ? "" : `<p class="mut">Pendiente: <b>${eur(total)}</b>. Se aplica primero a las carreras más antiguas.</p>`}<form id="f">
     ${clients ? `<label class="f">Cliente</label><select name="client_id" id="pc">${clients.map((c) => `<option value="${c.id}" data-p="${c.pending_cents}">${esc(c.name)} · debe ${eur(c.pending_cents)}</option>`).join("")}</select>` : ""}
     <label class="f">Importe (€)</label><input name="amount" type="number" step="0.01" min="0.01" ${clients ? `value="${clients[0].pending_cents / 100}" max="${clients[0].pending_cents / 100}"` : `max="${total / 100}" value="${total / 100}"`} inputmode="decimal" required>
     <div class="two"><div><label class="f">Fecha</label><input type="date" name="pay_date" value="${today()}" required></div>
-    <div><label class="f">Método</label><select name="method"><option>Efectivo</option><option>Bizum</option><option>Transferencia</option><option>Tarjeta</option><option>Otro</option></select></div></div>
+    <div><label class="f">Método</label><select name="method">${(S.settings?.pay_methods || ["Efectivo", "Bizum", "Transferencia", "Tarjeta", "Otro"]).map((x) => `<option>${esc(x)}</option>`).join("")}</select></div></div>
     ${pending.length ? `<label class="f">Aplicar a</label><select name="trip_id"><option value="">Las más antiguas primero</option>${pending.map((t) => `<option value="${t.id}">${fdate(t.trip_date)} · ${esc(t.pickup)} → ${esc(t.dropoff)} (${eur(t.pending_cents)})</option>`).join("")}</select>` : ""}
     <label class="f">Nota (opcional)</label><input name="note">
     <label class="check"><input type="checkbox" name="notify" checked>Avisar al cliente</label>
@@ -1311,16 +1379,18 @@ function payForm(clientId, pending, total, clients) {
     });
   });
 }
-function expenseForm(categories) {
-  modal(`<h2>Nuevo gasto</h2><form id="f">
-    <label class="f">Categoría</label><select name="category">${categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
-    <div class="two"><div><label class="f">Importe (€)</label><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required></div>
-    <div><label class="f">Fecha</label><input type="date" name="exp_date" value="${today()}" required></div></div>
-    <label class="f">Nota (opcional)</label><input name="note" placeholder="Ej.: cambio de aceite">
+function expenseForm(categories, ex) {
+  const cats = ex && !categories.includes(ex.category) ? [...categories, ex.category] : categories;
+  modal(`<h2>${ex ? "Editar gasto" : "Nuevo gasto"}</h2><form id="f">
+    <label class="f">Categoría</label><select name="category">${cats.map((c) => `<option ${ex && ex.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+    <div class="two"><div><label class="f">Importe (€)</label><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${ex ? ex.amount_cents / 100 : ""}" required></div>
+    <div><label class="f">Fecha</label><input type="date" name="exp_date" value="${ex ? ex.exp_date : today()}" required></div></div>
+    <label class="f">Nota (opcional)</label><input name="note" value="${esc(ex?.note || "")}" placeholder="Ej.: cambio de aceite">
     <button class="acc block" style="margin-top:16px">${ic("check")}Guardar gasto</button></form>`, (m) => {
     m.querySelector("#f").onsubmit = guard(async (e) => {
       e.preventDefault();
       if (S.me.role === "driver") { await api("/drv/expenses", "POST", formData(e.target)); m.remove(); toast("Gasto guardado"); return; }
+      if (ex) { await api("/admin/expenses/" + ex.id, "PATCH", formData(e.target)); m.remove(); toast("Gasto actualizado"); render(); return; }
       await api("/admin/expenses", "POST", formData(e.target)); m.remove(); toast("Gasto guardado"); if (S.tab !== "gastos") go("gastos"); else render();
     });
   });
@@ -1374,7 +1444,9 @@ function clientEdit(c) {
     <label class="check"><input type="checkbox" name="notify_whatsapp" ${c.notify_whatsapp ? "checked" : ""}>Avisos por WhatsApp</label>
     <label class="check"><input type="checkbox" name="active" ${c.active ? "checked" : ""}>Cuenta activa</label>
     <button class="block" style="margin-top:14px">${ic("check")}Guardar</button></form>
-    <form id="pw"><label class="f">Nueva contraseña para el cliente</label><input name="password" minlength="8" placeholder="Mínimo 8 caracteres" required><button class="ghost block" style="margin-top:10px">${ic("lock")}Cambiar contraseña</button></form>`, (m) => {
+    <form id="pw"><label class="f">Nueva contraseña para el cliente</label><input name="password" minlength="8" placeholder="Mínimo 8 caracteres" required><button class="ghost block" style="margin-top:10px">${ic("lock")}Cambiar contraseña</button></form>
+    <div class="dz"><b>Zona peligrosa</b><p class="mut">Elimina al cliente y TODOS sus datos: carreras, pagos, recibos, solicitudes y avisos. Desactívalo en su lugar si solo quieres que no entre.</p><button class="danger block" id="delc">${ic("trash")}Eliminar cliente y sus datos</button></div>`, (m) => {
+    m.querySelector("#delc").onclick = guard(async () => { if (!confirmBorrar(`eliminará a ${c.name} con todas sus carreras y pagos`)) return toast("No se eliminó"); await api(`/admin/clients/${c.id}?confirm=BORRAR`, "DELETE"); m.remove(); toast("Cliente eliminado"); go("clientes"); });
     m.querySelector("#f").onsubmit = guard(async (e) => {
       e.preventDefault();
       const b = formData(e.target); b.notify_email = !!b.notify_email; b.notify_whatsapp = !!b.notify_whatsapp; b.active = !!b.active;
