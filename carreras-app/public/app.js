@@ -476,7 +476,7 @@ function tripCard(t, opts = {}) {
       ${t.rating ? `<span class="chip ok">★ ${t.rating}${t.rating_note ? " · " + esc(t.rating_note.slice(0, 40)) : ""}</span>${opts.admin ? `<button class="ghost sm" data-unrate="${t.id}" aria-label="Quitar valoración">${ic("x")}</button>` : ""}` : ""}
       ${t.pending_cents === 0 && t.last_pay_date ? `<span class="mut">Pagada el ${fdate(t.last_pay_date)}</span>` : ""}
       <span class="grow"></span>
-      ${opts.admin ? `<button class="ghost sm" data-edit="${t.id}">${ic("edit")}Editar</button><button class="danger sm" data-del="${t.id}" aria-label="Borrar">${ic("trash")}</button>` : ""}</div>` : ""}
+      ${opts.admin ? `${t.client_id ? `<button class="ghost sm" data-watrip="${t.id}" data-wac="${t.client_id}" aria-label="Enviar por WhatsApp">${ic("chat")}</button>` : ""}<button class="ghost sm" data-edit="${t.id}">${ic("edit")}Editar</button><button class="danger sm" data-del="${t.id}" aria-label="Borrar">${ic("trash")}</button>` : ""}</div>` : ""}
     ${opts.admin ? `<div class="ft">${navButtons(t)}</div>` : ""}
     ${opts.repeat ? `<div class="ft"><button class="ghost sm" data-again="${t.id}">${ic("repeat")}Pedir de nuevo</button><button class="ghost sm" data-back="${t.id}">${ic("swap")}Pedir la vuelta</button></div>` : ""}
   </div>`;
@@ -486,7 +486,7 @@ const payItem = (p, admin) => `<div class="li" style="cursor:default"><div class
   <div class="mut">${fdate(p.pay_date)}${p.note ? " · " + esc(p.note) : ""}</div>
   ${p.applied_to ? `<div class="mut" style="font-size:.78rem">Aplicado a: ${esc(p.applied_to).replace(/\d{4}-\d{2}-\d{2}/g, (d) => fdate(d)).replace(/ \| /g, "; ")}</div>` : ""}</div>
   <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><a class="btn ghost sm" href="/api/receipt/${p.id}" target="_blank" rel="noopener">${ic("file")}Recibo${p.receipt_no ? " " + p.receipt_no : ""}</a>
-  ${admin ? `<button class="ghost sm" data-editpay="${p.id}">${ic("edit")}Editar</button><button class="danger sm" data-delpay="${p.id}">Anular</button>` : ""}</div></div>`;
+  ${admin ? `<button class="ghost sm" data-wapay="${p.id}" data-wac="${p.client_id || ""}">${ic("chat")}WhatsApp</button><button class="ghost sm" data-editpay="${p.id}">${ic("edit")}Editar</button><button class="danger sm" data-delpay="${p.id}">Anular</button>` : ""}</div></div>`;
 function seg(options, cur, cb) {
   const el = document.createElement("div");
   el.className = "seg";
@@ -817,6 +817,7 @@ function bindTripActions(v, trips) {
   })));
   v.querySelectorAll("[data-unrate]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Quitar esta valoración?")) { await api(`/admin/trips/${b.dataset.unrate}/rating`, "DELETE"); toast("Valoración quitada"); render(); } })));
   v.querySelectorAll("[data-editpay]").forEach((b) => (b.onclick = () => payEdit(b.dataset.editpay)));
+  waBind(v);
   v.querySelectorAll("[data-delpay]").forEach((b) => (b.onclick = guard(async () => {
     const d = S.clientId ? await api("/admin/clients/" + S.clientId) : null;
     const p = d?.payments.find((x) => x.id === b.dataset.delpay);
@@ -828,7 +829,6 @@ let dTab = "trips";
 async function clienteDetalle(v) {
   const d = await api("/admin/clients/" + S.clientId);
   const c = d.client, p = d.totals.pending_cents;
-  const waText = `Hola ${c.name.split(" ")[0]}, te escribo por las carreras. Tu saldo pendiente es de ${eur(p)}. Puedes ver el detalle en tu cuenta: ${location.origin}`;
   v.innerHTML = `<button class="ghost sm" id="back" style="margin:6px 0 2px">${ic("back")}Clientes</button>
     <div class="hero"><div class="hid">${avatar(c.name, "lg", c.id, c.avatar_v)}<div style="flex:1;min-width:0"><b style="font-size:1.15rem;display:block">${esc(c.name)}</b><span style="opacity:.75;font-size:.82rem">${esc(c.phone || c.email)}</span></div>${c.active ? (c.pass_set ? "" : `<span class="chip info">Sin activar</span>`) : `<span class="chip n">Inactivo</span>`}<button class="glass sm" id="ed" aria-label="Editar cliente">${ic("edit")}</button></div>
       <div class="lbl" style="margin-top:14px">Saldo pendiente</div><div class="big">${bigEur(p)}</div>
@@ -863,7 +863,7 @@ async function clienteDetalle(v) {
     await api("/admin/payments", "POST", { client_id: c.id, amount: p / 100, method: "Efectivo", pay_date: today(), notify: true });
     toast("Deuda saldada"); render();
   });
-  v.querySelector("#wa").onclick = () => { const ph = String(c.phone || "").replace(/\D/g, ""); if (!ph) return toast("Este cliente no tiene teléfono"); window.open(`https://wa.me/${ph}?text=${encodeURIComponent(waText)}`, "_blank", "noopener"); };
+  v.querySelector("#wa").onclick = guard(() => waSend(c.id, p > 0 ? "recordatorio" : "resumen"));
   v.querySelector("#rem").onclick = guard(async () => { await api(`/admin/clients/${c.id}/reminder`, "POST", {}); toast("Recordatorio enviado"); });
   v.querySelector("#ed").onclick = () => clientEdit(c);
   v.querySelector("#acc").onclick = guard(async () => {
@@ -926,9 +926,10 @@ async function adminPagos(v) {
       <div class="grow"><div class="name">${esc(p.client_name)} · ${eur(p.amount_cents)}</div>
       <div class="mut">${fdate(p.pay_date)} · ${esc(p.method)}${p.received_by_name && p.received_by !== S.me.id ? ` · cobró ${esc(p.received_by_name)}${p.settled_at ? "" : " (sin liquidar)"}` : ""}${p.note ? " · " + esc(p.note) : ""}</div>
       ${p.applied_to ? `<div class="mut" style="font-size:.76rem">Aplicado a: ${esc(p.applied_to).replace(/\d{4}-\d{2}-\d{2}/g, (d) => fdate(d)).replace(/ \| /g, "; ")}</div>` : ""}
-      <div class="qa"><button class="ghost sm" data-pe="${p.id}">${ic("edit")}Editar</button><a class="btn ghost sm" href="/api/receipt/${p.id}" target="_blank" rel="noopener">${ic("file")}Recibo ${p.receipt_no || ""}</a><button class="danger sm" data-pd="${p.id}">Anular</button></div></div></div>`).join("") || empty("wallet", "Sin pagos con estos filtros");
+      <div class="qa"><button class="ghost sm" data-wapay="${p.id}" data-wac="${p.client_id}">${ic("chat")}WhatsApp</button><button class="ghost sm" data-pe="${p.id}">${ic("edit")}Editar</button><a class="btn ghost sm" href="/api/receipt/${p.id}" target="_blank" rel="noopener">${ic("file")}Recibo ${p.receipt_no || ""}</a><button class="danger sm" data-pd="${p.id}">Anular</button></div></div></div>`).join("") || empty("wallet", "Sin pagos con estos filtros");
     box.querySelectorAll("[data-pe]").forEach((b) => (b.onclick = () => payEdit(r.items.find((p) => p.id === b.dataset.pe))));
     box.querySelectorAll("[data-pd]").forEach((b) => (b.onclick = () => payVoid(r.items.find((p) => p.id === b.dataset.pd))));
+    waBind(box);
   };
   box.querySelector("#pq").oninput = (e) => { PF.q = e.target.value; draw(); };
   box.querySelector("#pm").onchange = (e) => { PF.month = e.target.value; render(); };
@@ -940,13 +941,16 @@ async function adminPendientes(v) {
   const items = r.items.filter((c) => c.pending_cents !== 0).sort((a, b) => b.pending_cents - a.pending_cents);
   const box = document.createElement("div");
   box.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Pendientes</h2><span class="mut">${plural(items.filter((c) => c.pending_cents > 0).length, "cliente debe", "clientes deben")} · ${eur(items.reduce((a, c) => a + Math.max(0, c.pending_cents), 0))}</span></div>
+    ${items.some((c) => c.pending_cents > 0) ? `<button class="ok block" id="waall" style="margin-bottom:12px">${ic("chat")}Recordar a todos por WhatsApp</button>` : ""}
     <div class="card flush">${items.map((c) => `<div class="li" style="cursor:default">${avatar(c.name, "", c.id, c.avatar_v)}
       <div class="grow"><div class="name">${esc(c.name)}</div><div class="mut">${c.pending_cents > 0 ? "Debe" : "Saldo a favor"} <b class="${c.pending_cents > 0 ? "bad" : "ok"}">${eur(Math.abs(c.pending_cents))}</b> · cargado ${eur(c.charged_cents)} · pagado ${eur(c.paid_cents)}</div>
-      <div class="qa">${c.pending_cents > 0 ? `<button class="ok sm" data-cob="${c.id}">${ic("euro")}Cobrar</button>` : ""}<button class="ghost sm" data-adj="${c.id}">${ic("edit")}Ajustar saldo</button>${c.phone && c.pending_cents > 0 ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/${String(c.phone).replace(/\D/g, "")}?text=${encodeURIComponent(`Hola ${c.name.split(" ")[0]}, tu saldo pendiente de carreras es de ${eur(c.pending_cents)}. Puedes ver el detalle en ${location.origin}`)}">${ic("chat")}Recordar</a>` : ""}<button class="ghost sm" data-ficha="${c.id}">${ic("user")}Ficha</button></div></div></div>`).join("") || empty("check", "Nadie debe nada", "Todos los clientes están al día.")}</div>`;
+      <div class="qa">${c.pending_cents > 0 ? `<button class="ok sm" data-cob="${c.id}">${ic("euro")}Cobrar</button>` : ""}<button class="ghost sm" data-adj="${c.id}">${ic("edit")}Ajustar saldo</button><button class="ghost sm" data-wacl="${c.id}">${ic("chat")}WhatsApp</button><button class="ghost sm" data-ficha="${c.id}">${ic("user")}Ficha</button></div></div></div>`).join("") || empty("check", "Nadie debe nada", "Todos los clientes están al día.")}</div>`;
   v.appendChild(box);
   box.querySelectorAll("[data-cob]").forEach((b) => (b.onclick = guard(async () => { const d = await api("/admin/clients/" + b.dataset.cob); payForm(b.dataset.cob, d.trips.filter((t) => t.pending_cents > 0), d.totals.pending_cents); })));
   box.querySelectorAll("[data-adj]").forEach((b) => (b.onclick = () => adjustBalance(items.find((c) => c.id === b.dataset.adj))));
   box.querySelectorAll("[data-ficha]").forEach((b) => (b.onclick = () => go("clientes", b.dataset.ficha)));
+  box.querySelectorAll("[data-wacl]").forEach((b) => (b.onclick = guard(() => waSend(b.dataset.wacl, items.find((c) => c.id === b.dataset.wacl)?.pending_cents > 0 ? "recordatorio" : "resumen"))));
+  box.querySelector("#waall")?.addEventListener("click", guard(() => waQueue(items.filter((c) => c.pending_cents > 0))));
 }
 function adjustBalance(c) {
   modal(`<h2>Ajustar saldo</h2><p class="mut" style="margin:0">${esc(c.name)} debe ahora <b>${eur(c.pending_cents)}</b>. Escribe lo que debería deber. Si es menos, se registra un abono «Ajuste»; si es más, un cargo «Ajuste de saldo». Todo queda en el historial y en el registro de cambios.</p><form id="f">
@@ -1389,7 +1393,7 @@ function quickAdd() {
       if (k === "trip") return tripForm();
       if (k === "exp") return expenseForm((await settings()).exp_categories || ["Combustible", "Peajes", "Parking", "Otros"]);
       const cl = (await api("/drv/clients")).items.filter((c) => c.pending_cents > 0);
-      if (!cl.length) return toast("Nadie tiene saldo pendiente");
+      if (!cl.length) return toast("Ninguna de tus carreras tiene cobro pendiente");
       payForm(null, [], 0, cl);
     })));
   });
@@ -1587,3 +1591,90 @@ async function pushDisable() {
 render();
 offlineBar();
 flushQueue();
+// ---------- WhatsApp: el admin envía saldo, carreras, pagos y recordatorios (wa.me, sin API ni costo)
+// Teléfono para wa.me: solo dígitos y con prefijo. Un móvil español de 9 cifras recibe el 34 delante.
+const waPhone = (s) => { let d = String(s || "").replace(/\D/g, "").replace(/^00/, ""); if (/^[6789]\d{8}$/.test(d)) d = "34" + d; return d.length >= 10 ? d : ""; };
+const waOpen = (ph, txt) => window.open(`https://wa.me/${ph}?text=${encodeURIComponent(txt)}`, "_blank", "noopener");
+const WA_MAX = 12; // líneas de detalle como mucho, para que el mensaje se lea bien en el móvil
+const waTrip = (t) => `• ${fdate(t.trip_date)}${t.trip_time ? " " + t.trip_time : ""}: ${t.pickup} → ${t.dropoff} · ${eur(t.amount_cents)}${t.paid_cents > 0 && t.pending_cents > 0 ? ` (debe ${eur(t.pending_cents)})` : ""}`;
+const waPay = (p) => `• ${fdate(p.pay_date)}: ${eur(p.amount_cents)} (${p.method})${p.receipt_no ? ` · recibo ${p.receipt_no}` : ""}`;
+const waList = (arr, fn) => arr.slice(0, WA_MAX).map(fn).join("\n") + (arr.length > WA_MAX ? `\n… y ${arr.length - WA_MAX} más (detalle completo en tu cuenta)` : "");
+function waHowToPay(b) {
+  const l = [];
+  if (b?.bizum) l.push(`Bizum: ${b.bizum}`);
+  if (b?.iban) l.push(`Transferencia: ${b.iban}`);
+  if (b?.pay_note) l.push(b.pay_note);
+  return l.length ? `\n\nPuedes pagar por:\n${l.join("\n")}` : "";
+}
+// Construye el texto de cada tipo de mensaje. d = /admin/clients/:id, b = datos del negocio
+function waBuild(kind, d, b, extra = {}) {
+  const c = d.client, first = c.name.split(" ")[0], tot = d.totals, sig = b?.biz_name ? `\n\n${b.biz_name}` : "";
+  const pend = d.trips.filter((t) => t.pending_cents > 0).sort((x, y) => (x.trip_date < y.trip_date ? -1 : 1));
+  const cuenta = `\n\nVes todo el detalle en tu cuenta: ${location.origin}`;
+  const saldo = tot.pending_cents > 0 ? `Tu saldo pendiente es de *${eur(tot.pending_cents)}*` : tot.pending_cents < 0 ? `Tienes un saldo a favor de *${eur(-tot.pending_cents)}*` : "Estás al día, no tienes nada pendiente";
+  if (kind === "resumen") {
+    const last = d.payments[0];
+    return `Hola ${first}, te paso el resumen de tus carreras:\n\n${saldo}.\nCarreras: ${d.trips.length} · Cargado: ${eur(tot.charged_cents)} · Pagado: ${eur(tot.paid_cents)}${pend.length ? `\n\nPendientes (${pend.length}):\n${waList(pend, waTrip)}` : ""}${last ? `\n\nÚltimo pago: ${fdate(last.pay_date)}, ${eur(last.amount_cents)} (${last.method})` : ""}${tot.pending_cents > 0 ? waHowToPay(b) : ""}${cuenta}${sig}`;
+  }
+  if (kind === "recordatorio") {
+    const old = pend[0];
+    return `Hola ${first}, ¿cómo estás? Te escribo para recordarte que ${tot.pending_cents > 0 ? `tienes pendiente *${eur(tot.pending_cents)}* de ${plural(pend.length, "carrera", "carreras")}${old ? `, la más antigua del ${fdate(old.trip_date)}` : ""}` : "estás al día, no tienes nada pendiente"}.${tot.pending_cents > 0 ? waHowToPay(b) : ""}${cuenta}\n\nCualquier duda me dices. ¡Gracias!${sig}`;
+  }
+  if (kind === "pendientes") return `Hola ${first}, estas son tus carreras pendientes de pago:\n\n${pend.length ? waList(pend, waTrip) : "Ninguna, estás al día."}\n\n${saldo}.${tot.pending_cents > 0 ? waHowToPay(b) : ""}${cuenta}${sig}`;
+  if (kind === "pagos") return `Hola ${first}, estos son los pagos que tengo registrados:\n\n${d.payments.length ? waList(d.payments, waPay) : "Todavía no hay pagos registrados."}\n\nTotal pagado: ${eur(tot.paid_cents)}. ${saldo}.${cuenta}${sig}`;
+  if (kind === "recibo") {
+    const p = d.payments.find((x) => x.id === extra.payId) || d.payments[0];
+    if (!p) return `Hola ${first}, todavía no tienes pagos registrados.${sig}`;
+    return `Hola ${first}, te confirmo que recibí tu pago:\n\n${eur(p.amount_cents)} · ${p.method} · ${fdate(p.pay_date)}${p.applied_to ? `\nAplicado a: ${p.applied_to.replace(/\d{4}-\d{2}-\d{2}/g, (x) => fdate(x)).replace(/ \| /g, "; ")}` : ""}\n\n${saldo}.\n\nTu recibo${p.receipt_no ? " nº " + p.receipt_no : ""}: ${location.origin}/api/receipt/${p.id}\n(se abre con tu cuenta)\n\n¡Gracias!${sig}`;
+  }
+  if (kind === "carrera") {
+    const t = d.trips.find((x) => x.id === extra.tripId) || d.trips[0];
+    if (!t) return `Hola ${first}, todavía no tienes carreras registradas.${sig}`;
+    const est = t.pending_cents === 0 ? "pagada" : t.paid_cents > 0 ? `pagado ${eur(t.paid_cents)}, falta ${eur(t.pending_cents)}` : "pendiente de pago";
+    return `Hola ${first}, te paso los datos de la carrera:\n\n${fdate(t.trip_date)}${t.trip_time ? " a las " + t.trip_time : ""}\nRecogida: ${t.pickup}\nDestino: ${t.dropoff}\nImporte: ${eur(t.amount_cents)} (${est})${t.notes ? `\nNota: ${t.notes}` : ""}${t.pending_cents > 0 ? waHowToPay(b) : ""}${cuenta}${sig}`;
+  }
+  return "";
+}
+const WA_KINDS = [["resumen", "Resumen"], ["recordatorio", "Recordar pago"], ["pendientes", "Pendientes"], ["pagos", "Pagos"], ["recibo", "Recibo"], ["carrera", "Carrera"]];
+// Compositor: elige el tipo, revisa o edita el texto y lo abre en WhatsApp
+async function waSend(clientId, kind = "resumen", extra = {}) {
+  const [d, dr] = await Promise.all([api("/admin/clients/" + clientId), api("/driver").catch(() => null)]);
+  const b = dr?.business, c = d.client, ph = waPhone(c.phone);
+  let cur = kind;
+  const kinds = WA_KINDS.filter(([k]) => (k !== "recibo" || d.payments.length) && (k !== "carrera" || d.trips.length));
+  modal(`<h2>${ic("chat")} WhatsApp a ${esc(c.name.split(" ")[0])}</h2>
+    <p class="mut" style="margin:0">${ph ? `Se abre WhatsApp con el mensaje listo para el +${esc(ph)}. Puedes cambiar el texto antes.` : "Este cliente no tiene un teléfono válido: puedes copiar el mensaje o añadir su teléfono en Editar."}</p>
+    <div class="seg wak" style="margin-top:12px;flex-wrap:wrap">${kinds.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === cur ? "on" : ""}">${l}</button>`).join("")}</div>
+    <label class="f">Mensaje</label><textarea id="wat" rows="12" style="width:100%;font:inherit;line-height:1.45"></textarea>
+    <div class="two" style="margin-top:12px"><button class="ok" id="wgo" ${ph ? "" : "disabled"}>${ic("chat")}Abrir WhatsApp</button><button class="ghost" id="wcp">${ic("copy")}Copiar</button></div>`, (m) => {
+    const ta = m.querySelector("#wat");
+    const fill = () => { ta.value = waBuild(cur, d, b, extra); m.querySelectorAll(".wak button").forEach((x) => x.classList.toggle("on", x.dataset.k === cur)); };
+    m.querySelectorAll(".wak button").forEach((x) => (x.onclick = () => { cur = x.dataset.k; fill(); }));
+    m.querySelector("#wgo").onclick = () => { if (!ta.value.trim()) return toast("El mensaje está vacío"); waOpen(ph, ta.value); m.remove(); };
+    m.querySelector("#wcp").onclick = async () => { try { await navigator.clipboard.writeText(ta.value); toast("Mensaje copiado"); } catch { ta.select(); toast("Selecciona y copia el texto"); } };
+    fill();
+  });
+}
+// Recordar a varios a la vez: WhatsApp solo deja abrir un chat por toque, así que va uno a uno con su botón
+async function waQueue(clients) {
+  const dr = await api("/driver").catch(() => null);
+  const sent = new Set();
+  modal(`<h2>${ic("chat")} Recordar por WhatsApp</h2><p class="mut" style="margin:0">Toca «Enviar» en cada cliente: se abre su chat con el recordatorio listo. Vuelve aquí para seguir con el siguiente.</p>
+    <div class="card flush" id="wq" style="margin-top:12px"></div><button class="ghost block" id="wqd" style="margin-top:12px">Listo</button>`, (m) => {
+    const draw = () => {
+      m.querySelector("#wq").innerHTML = clients.map((c) => { const ph = waPhone(c.phone); return `<div class="li" style="cursor:default">${avatar(c.name, "", c.id, c.avatar_v)}<div class="grow"><div class="name">${esc(c.name)}</div><div class="mut">Debe <b class="bad">${eur(c.pending_cents)}</b>${ph ? "" : " · sin teléfono"}</div></div>${sent.has(c.id) ? `<span class="chip ok">${ic("check")}Enviado</span>` : ph ? `<button class="ok sm" data-wq="${c.id}">${ic("chat")}Enviar</button>` : `<button class="ghost sm" data-wqe="${c.id}">${ic("edit")}Ver</button>`}</div>`; }).join("");
+      m.querySelectorAll("[data-wq]").forEach((x) => (x.onclick = guard(async () => {
+        const d = await api("/admin/clients/" + x.dataset.wq);
+        waOpen(waPhone(d.client.phone), waBuild("recordatorio", d, dr?.business)); sent.add(x.dataset.wq); draw();
+      })));
+      m.querySelectorAll("[data-wqe]").forEach((x) => (x.onclick = () => { m.remove(); go("clientes", x.dataset.wqe); }));
+    };
+    m.querySelector("#wqd").onclick = () => m.remove();
+    draw();
+  });
+}
+// Botones de WhatsApp en carreras y pagos (cualquier lista del admin)
+function waBind(v) {
+  v.querySelectorAll("[data-watrip]").forEach((b) => (b.onclick = guard(() => waSend(b.dataset.wac, "carrera", { tripId: b.dataset.watrip }))));
+  v.querySelectorAll("[data-wapay]").forEach((b) => (b.onclick = guard(() => { const id = b.dataset.wac || S.clientId; if (!id) return toast("No sé de qué cliente es este pago"); return waSend(id, "recibo", { payId: b.dataset.wapay }); })));
+}

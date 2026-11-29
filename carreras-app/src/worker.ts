@@ -452,14 +452,15 @@ app.post("/api/admin/payments", async (c) => {
   const b = await c.req.json().catch(() => ({}));
   return registerPayment(c, b, c.get("user").id);
 });
-async function registerPayment(c: C, b: Record<string, unknown>, receivedBy: string) {
+async function registerPayment(c: C, b: Record<string, unknown>, receivedBy: string, onlyDriver: string | null = null) {
   const ckey = str(b.client_key, 64) || null;
   if (ckey) { const dup = await c.env.DB.prepare("SELECT id FROM payments WHERE client_key=?").bind(ckey).first<{ id: string }>(); if (dup) return c.json({ id: dup.id, duplicate: true }); }
   const amount = cents(b.amount), method = str(b.method, 40) || "Efectivo", pay_date = str(b.pay_date, 10) || today(), note = str(b.note, 300) || null;
   const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=? AND role='client' AND active=1").bind(str(b.client_id, 60)).first<Target>();
   if (!cl || !(amount > 0) || !isDate(pay_date)) return err(c, "Revisa cliente, fecha e importe");
   const only = str(b.trip_id, 60);
-  const pend = (await listTrips(c.env.DB, cl.id, "pending")).reverse() as unknown as { id: string; pending_cents: number }[];
+  // Un conductor solo cobra (y ve) lo pendiente de las carreras que hizo él
+  const pend = ((await listTrips(c.env.DB, cl.id, "pending")).reverse() as unknown as { id: string; pending_cents: number; driver_id: string | null }[]).filter((t) => !onlyDriver || t.driver_id === onlyDriver);
   const pendSel = only ? pend.filter((t) => t.id === only) : pend;
   const totalPending = pendSel.reduce((s, t) => s + t.pending_cents, 0);
   if (amount > totalPending) return err(c, `El pago (${eur(amount)}) supera lo pendiente (${eur(totalPending)})`);
@@ -1041,16 +1042,18 @@ app.post("/api/drv/requests/:id/accept", async (c) => {
 app.get("/api/drv/clients", async (c) => {
   const r = await c.env.DB.prepare(
     `SELECT u.id,u.name,u.phone,u.avatar_v,
-       COALESCE((SELECT SUM(amount_cents) FROM trips WHERE client_id=u.id),0) - COALESCE((SELECT SUM(amount_cents) FROM payments WHERE client_id=u.id),0) pending_cents
-     FROM users u WHERE u.role='client' AND u.active=1 ORDER BY u.name`).all();
+       COALESCE((SELECT SUM(amount_cents) FROM trips WHERE client_id=u.id AND driver_id=?1),0)
+       - COALESCE((SELECT SUM(a.amount_cents) FROM allocations a JOIN trips t ON t.id=a.trip_id WHERE t.client_id=u.id AND t.driver_id=?1),0) pending_cents
+     FROM users u WHERE u.role='client' AND u.active=1 ORDER BY u.name`).bind(c.get("user").id).all();
   return c.json({ items: r.results });
 });
 app.get("/api/drv/clients/:id/pending", async (c) => {
-  return c.json({ items: (await listTrips(c.env.DB, c.req.param("id"), "pending")).reverse() });
+  const me = c.get("user").id;
+  return c.json({ items: (await listTrips(c.env.DB, c.req.param("id"), "pending")).filter((t) => (t as Record<string, unknown>).driver_id === me).reverse() });
 });
 app.post("/api/drv/payments", async (c) => {
   const b = await c.req.json().catch(() => ({}));
-  return registerPayment(c, b, c.get("user").id);
+  return registerPayment(c, b, c.get("user").id, c.get("user").id);
 });
 app.get("/api/drv/cash", async (c) => {
   const r = await c.env.DB.prepare("SELECT p.id,p.pay_date,p.amount_cents,p.method,p.note,u.name client_name FROM payments p JOIN users u ON u.id=p.client_id WHERE p.received_by=? AND p.settled_at IS NULL ORDER BY p.pay_date DESC").bind(c.get("user").id).all();

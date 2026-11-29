@@ -33,6 +33,13 @@ async function main() {
   const home = await anon("/");
   ok(home.status === 200 && home.text.includes('<div id="app">'), "la página principal carga");
   ok((home.headers.get("content-security-policy") || "").includes("default-src 'self'"), "cabecera de seguridad CSP presente");
+  {
+    // WhatsApp del admin: el compositor y el prefijo 34 para móviles españoles de 9 cifras
+    const js = await (await fetch(BASE + "/app.js")).text();
+    ok(js.includes("async function waSend(") && js.includes("async function waQueue("), "la app incluye el envío por WhatsApp de saldo, pagos y recordatorios");
+    const waPhone = new Function("return " + js.match(/const waPhone = (\(s\) => \{[^\n]+\});/)[1])();
+    ok(waPhone("693 236 541") === "34693236541" && waPhone("+34 600111222") === "34600111222" && waPhone("12") === "", "los teléfonos se preparan bien para WhatsApp");
+  }
   ok(home.headers.get("referrer-policy") === "strict-origin-when-cross-origin", "la política de referente envía el dominio (OpenStreetMap bloquea los mapas sin él)");
   ok((await anon("/app.js")).status === 200 && (await anon("/vendor/leaflet.js")).status === 200, "app.js y Leaflet se sirven");
 
@@ -104,6 +111,17 @@ async function main() {
   ok((await drv(`/api/drv/requests/${rq.json.id}/accept`, "POST", { amount: 12 })).status === 200, "el conductor acepta la solicitud");
   ok((await adm(`/api/admin/requests/${rq.json.id}/accept`, "POST", { amount: 12 })).status === 409, "no se puede aceptar dos veces");
   ok((await cli2("/api/client/summary")).json?.pending_cents === 1200, "la deuda del cliente se actualiza (12 €)");
+  // Separación: el conductor solo ve y cobra lo de sus propias carreras
+  const ajena = await adm("/api/admin/trips", "POST", { client_id: c2.json.id, trip_date: today, pickup: "Ajena", dropoff: "Otra", amount: 30, notify: false });
+  const dcl = (await drv("/api/drv/clients")).json.items.find((x) => x.id === c2.json.id);
+  ok(dcl?.pending_cents === 1200, "el conductor ve solo lo pendiente de sus carreras, no el saldo total del cliente");
+  ok(!(await drv(`/api/drv/clients/${c2.json.id}/pending`)).json.items.some((x) => x.id === ajena.json.id), "el conductor no ve carreras de otros");
+  ok((await drv("/api/drv/payments", "POST", { client_id: c2.json.id, amount: 13 })).status === 400, "el conductor no cobra carreras que no hizo");
+  ok((await drv("/api/drv/payments", "POST", { client_id: c2.json.id, amount: 1, trip_id: ajena.json.id })).status === 400, "ni indicando la carrera ajena");
+  ok((await cli2("/api/client/summary")).json?.pending_cents === 4200, "el cliente ve su saldo completo (12 € + 30 €)");
+  ok((await cli("/api/client/trips?status=all")).json.items.every((x) => x.client_id === cid1), "cada cliente ve solo sus carreras");
+  await adm(`/api/admin/trips/${ajena.json.id}`, "DELETE");
+  ok((await cli2("/api/client/summary")).json?.pending_cents === 1200, "se retira la carrera de prueba");
 
   console.log("7. Sin cobertura, push y tarifas");
   const k = "prueba-clave-" + Date.now();
