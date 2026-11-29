@@ -598,7 +598,7 @@ app.get("/api/client/requests", async (c) => {
 // Conductores que el cliente puede elegir al pedir: el administrador y los conductores activos
 app.get("/api/client/drivers", async (c) => {
   if (c.get("user").role !== "client") return err(c, "Solo clientes", 403);
-  const r = (await c.env.DB.prepare("SELECT id,avatar_v,staff,available FROM users WHERE role='admin' AND active=1 ORDER BY staff IS NOT NULL, name").all<{ id: string; avatar_v: number; staff: string | null; available: number }>()).results;
+  const r = (await c.env.DB.prepare("SELECT id,avatar_v,staff,available FROM users WHERE role='admin' AND active=1 AND (staff IS NULL OR pass_set=1) ORDER BY staff IS NOT NULL, name").all<{ id: string; avatar_v: number; staff: string | null; available: number }>()).results;
   const items = [];
   for (const d of r) { const i = await driverInfo(c.env.DB, d.id); if (i) items.push({ id: d.id, avatar_v: d.avatar_v, name: i.name, vehicle: i.vehicle || "", plate: i.plate || "", available: !d.staff || !!d.available }); }
   return c.json({ items });
