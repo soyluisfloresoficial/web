@@ -5,7 +5,9 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "carreras", "database_id": "ffd1cbea-99b2-4320-89ee-24a14b226510", "migrations_dir": "migrations" }
   ],
+  "routes": [{ "pattern": "carreras.soyluisflores.es", "custom_domain": true }],
+  "workers_dev": true,
   "kv_namespaces": [{ "binding": "COPIAS", "id": "cef6f2a446ee48d483bee7228cbb372f" }],
   "triggers": { "crons": ["0 8 * * 1"] },
-  "vars": { "EMAIL_FROM": "Carreras <avisos@COMPLETAR-tu-dominio.es>", "WHATSAPP_TEMPLATE": "aviso_carreras", "REMINDER_DAYS": "7", "VAPID_PUBLIC": "BFk6iSousJWb50o622Cmqis-LKNZNSIQfzGc4W_SJTmqYf0WD9OJdNtKu1nzqEwIZ1eV0m9lnyGTf6rNrCWzr38", "VAPID_SUBJECT": "https://carreras.soyluisfloresoficial.workers.dev" }
+  "vars": { "EMAIL_FROM": "Carreras <avisos@COMPLETAR-tu-dominio.es>", "WHATSAPP_TEMPLATE": "aviso_carreras", "REMINDER_DAYS": "7", "VAPID_PUBLIC": "BFk6iSousJWb50o622Cmqis-LKNZNSIQfzGc4W_SJTmqYf0WD9OJdNtKu1nzqEwIZ1eV0m9lnyGTf6rNrCWzr38", "VAPID_SUBJECT": "https://carreras.soyluisflores.es" }
 }

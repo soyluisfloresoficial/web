@@ -3,7 +3,7 @@
 //        → comprobación de salud en producción → si falla, vuelta atrás automática del código.
 import { execSync } from "node:child_process";
 import { readFileSync, appendFileSync, existsSync, writeFileSync } from "node:fs";
-const URL_PROD = process.env.URL_PROD || "https://carreras.soyluisfloresoficial.workers.dev";
+const URL_PROD = process.env.URL_PROD || "https://carreras.soyluisflores.es";
 const sh = (cmd, opts = {}) => execSync(cmd, { stdio: ["ignore", "pipe", "pipe"], ...opts }).toString();
 const run = (cmd) => execSync(cmd, { stdio: "inherit" });
 const step = (t) => console.log(`\n▶ ${t}`);
