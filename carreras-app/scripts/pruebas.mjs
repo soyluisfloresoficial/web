@@ -102,9 +102,33 @@ async function main() {
   ok((await adm(`/api/admin/requests/${rq.json.id}/accept`, "POST", { amount: 12 })).status === 409, "no se puede aceptar dos veces");
   ok((await cli2("/api/client/summary")).json?.pending_cents === 1200, "la deuda del cliente se actualiza (12 €)");
 
-  console.log("7. Copias y registro");
+  console.log("7. Sin cobertura, push y tarifas");
+  const k = "prueba-clave-" + Date.now();
+  const p1 = await drv("/api/drv/payments", "POST", { client_id: c2.json.id, amount: 5, method: "Efectivo", client_key: k });
+  const p2 = await drv("/api/drv/payments", "POST", { client_id: c2.json.id, amount: 5, method: "Efectivo", client_key: k });
+  ok(p1.status === 200 && p2.json?.id === p1.json?.id && p2.json?.duplicate, "un cobro reenviado sin cobertura no se duplica");
+  ok((await cli2("/api/client/summary")).json?.pending_cents === 700, "la deuda descuenta el cobro una sola vez (7 €)");
+  const kt = "prueba-carrera-" + Date.now();
+  const t1 = await drv("/api/drv/trips", "POST", { client_id: cid1, trip_date: today, pickup: "X", dropoff: "Y", amount: 3, client_key: kt });
+  const t2 = await drv("/api/drv/trips", "POST", { client_id: cid1, trip_date: today, pickup: "X", dropoff: "Y", amount: 3, client_key: kt });
+  ok(t1.json?.id && t1.json.id === t2.json?.id, "una carrera reenviada sin cobertura no se duplica");
+  const ke = "prueba-gasto-" + Date.now();
+  await drv("/api/drv/expenses", "POST", { category: "Combustible", amount: 40, client_key: ke });
+  ok((await drv("/api/drv/expenses", "POST", { category: "Combustible", amount: 40, client_key: ke })).json?.duplicate, "un gasto reenviado sin cobertura no se duplica");
+  ok((await anon("/sw.js")).text.includes("showNotification"), "el service worker se sirve");
+  ok((await cli("/api/push/key")).json?.key?.length > 60, "la clave pública de push está configurada");
+  ok((await cli("/api/push/subscribe", "POST", { endpoint: "https://push.example.com/abc" })).status === 200, "un móvil se suscribe a avisos");
+  ok((await cli("/api/push/subscribe", "POST", { endpoint: "javascript:alert(1)" })).status === 400, "se rechaza una suscripción no válida");
+  ok((await cli("/api/push/latest")).json?.item?.title, "el aviso más reciente está disponible para el push");
+  ok((await cli("/api/push/unsubscribe", "POST", { endpoint: "https://push.example.com/abc" })).status === 200, "el móvil se da de baja de avisos");
+  const ts = await adm("/api/admin/settings", "PUT", { base_eur: 3, per_km_eur: 1.1, min_eur: 8, night_pct: 20, night_from: "22:00", night_to: "06:00", weekend_pct: 10, zones: [{ name: "Aeropuerto", lat: 41.29, lng: 2.07, radius_km: 3, fixed_eur: 70 }, { name: "Malo", lat: "x" }] });
+  ok(ts.json?.night_pct === 20 && ts.json?.zones?.length === 1 && ts.json.zones[0].fixed_eur === 70, "se guardan recargos y zonas (y se descartan las inválidas)");
+  ok((await cli("/api/settings")).json?.zones === undefined, "el cliente no ve la tarifa si no está activada");
+  ok((await drv("/api/admin/settings", "PUT", { base_eur: 0 })).status === 403, "el conductor no puede cambiar la tarifa");
+
+  console.log("8. Copias y registro");
   const snap = await adm("/api/admin/backups/now");
-  ok(snap.status === 200 && snap.json?.counts?.trips === 2 && snap.json?.counts?.payments === 1, "la copia de seguridad incluye los datos");
+  ok(snap.status === 200 && snap.json?.counts?.trips === 3 && snap.json?.counts?.payments === 2, "la copia de seguridad incluye los datos");
   const au = await adm("/api/admin/audit");
   ok(au.json?.items?.length >= 10 && !JSON.stringify(au.json).includes("cliente-uno-1"), "el registro de cambios anota acciones y no guarda contraseñas");
 

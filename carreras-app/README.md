@@ -27,6 +27,11 @@ Stack: Cloudflare Worker + D1 (SQLite) + Hono. Correo con Resend. WhatsApp con l
 - Tarifa orientativa en «Mi cuenta» (bajada de bandera, € por km, mínimo). Sugiere el importe; el precio final lo decides tú. Opcionalmente se muestra al cliente.
 - En local, el simulador no tiene salida a internet en algunos entornos: `node scripts/geo-dev-proxy.mjs` y `GEO_BASE=http://127.0.0.1:8798` en `.dev.vars`.
 
+## Avisos push, sin cobertura y tarifas
+- **Push:** claves VAPID. La pública está en `wrangler.jsonc` (`VAPID_PUBLIC`) y la privada es un secreto (`npx wrangler secret put VAPID_PRIVATE`). El push va sin contenido: el móvil recibe un «toque» y el service worker (`public/sw.js`) lee el último aviso con la sesión del usuario. En iPhone solo funciona con la app añadida a la pantalla de inicio (iOS 16.4 o superior).
+- **Sin cobertura (conductor):** las acciones del conductor (estado, cobro, carrera, gasto, cierre) se guardan en el móvil y se envían solas al volver la señal. Cada una lleva `client_key` para que el servidor no la duplique. Sus pantallas muestran los últimos datos guardados.
+- **Tarifas:** recargo nocturno (franja configurable), de fin de semana y zonas (centro y radio) con precio fijo o suplemento. Se calculan en el navegador como precio orientativo.
+
 ## Copias de seguridad
 1. **Automática cada lunes** (mismo cron que los recordatorios): copia completa en el KV `carreras-copias`. Se guardan las 8 últimas.
 2. **Manual:** Perfil → Copias de seguridad → «Descargar copia ahora» (guárdala fuera: Drive o correo) o «Crear copia».

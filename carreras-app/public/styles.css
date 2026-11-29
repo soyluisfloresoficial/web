@@ -315,3 +315,11 @@ textarea{font:inherit;resize:vertical;min-height:70px}
 .rnote{margin-top:4px}
 .bigstar{font-size:2rem;color:var(--acc)}
 .audit{max-height:60vh;overflow:auto}
+
+/* Push, sin cobertura y zonas */
+#offbar{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:50;background:#B42318;color:#fff;font-weight:800;font-size:.85rem;text-align:center;padding:9px 12px;border-radius:12px;box-shadow:var(--sh-lg)}
+.pushban{display:flex;align-items:center;gap:10px;border:2px solid color-mix(in srgb,var(--acc) 50%,var(--line))}
+.pushban>svg.i{color:var(--warn)}
+.zone{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;background:var(--soft)}
+.dist small{color:var(--mut);font-weight:600}
+.minimap,#pmap,#livemap{isolation:isolate;position:relative;z-index:0}

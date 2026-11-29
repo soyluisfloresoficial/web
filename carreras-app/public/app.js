@@ -70,11 +70,61 @@ const P = {
 const ic = (n, extra = "") => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" ${extra}><path d="${P[n]}"/></svg>`;
 
 function toast(m) { const t = document.getElementById("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2800); }
+// ---------- Sin cobertura: el conductor puede seguir trabajando; sus acciones se guardan y se envían al volver la señal
+const QKEY = "carreras-cola", CKEY = "carreras-cache";
+const OFFLINE_OK = /^\/drv\/(trips|payments|expenses|day\/close)|^\/drv\/trips\/[^/]+\/status$/;
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+let flushing = false;
+async function flushQueue() {
+  if (flushing) return;
+  flushing = true;
+  try { await flushOnce(); } finally { flushing = false; }
+}
+async function flushOnce() {
+  const q = lsGet(QKEY, []);
+  if (!q.length || !navigator.onLine) return offlineBar();
+  const left = [];
+  for (const it of q) {
+    try {
+      const r = await fetch("/api" + it.path, { method: it.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(it.body) });
+      if (r.status >= 500) left.push(it);
+    } catch { left.push(it); }
+  }
+  lsSet(QKEY, left);
+  if (left.length < q.length) { toast(`Enviadas ${q.length - left.length} acciones guardadas sin cobertura`); if (S.me) render(true); }
+  offlineBar();
+}
+function offlineBar() {
+  let el = document.getElementById("offbar");
+  const n = lsGet(QKEY, []).length, off = !navigator.onLine;
+  if (!n && !off) { el?.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "offbar"; document.body.appendChild(el); }
+  el.textContent = off ? `Sin cobertura${n ? ` · ${n} ${n === 1 ? "acción pendiente" : "acciones pendientes"} de enviar` : " · verás los últimos datos guardados"}` : `Enviando ${n} ${n === 1 ? "acción pendiente" : "acciones pendientes"}…`;
+}
+window.addEventListener("online", flushQueue);
+window.addEventListener("offline", offlineBar);
+setInterval(flushQueue, 20000);
 async function api(path, method = "GET", body) {
-  const r = await fetch("/api" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const driver = S.me && S.me.role === "driver";
+  if (driver && method === "POST" && OFFLINE_OK.test(path) && body && !body.client_key) body = { ...body, client_key: uid() };
+  let r;
+  try {
+    r = await fetch("/api" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  } catch (netErr) {
+    if (driver && method === "GET") { const c = lsGet(CKEY, {})[path]; if (c) { offlineBar(); return c; } }
+    if (driver && method !== "GET" && OFFLINE_OK.test(path)) {
+      lsSet(QKEY, [...lsGet(QKEY, []), { path, method, body, at: Date.now() }]); offlineBar();
+      toast("Sin cobertura: lo guardé y se enviará solo al volver la señal");
+      return { queued: true };
+    }
+    throw new Error("Sin conexión. Inténtalo de nuevo cuando tengas señal.");
+  }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== "/login" && path !== "/me") { S.me = null; render(); throw new Error("Tu sesión terminó"); }
   if (!r.ok) throw new Error(j.error || "Algo salió mal");
+  if (driver && method === "GET") { const c = lsGet(CKEY, {}); c[path] = j; lsSet(CKEY, c); }
   return j;
 }
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message); } };
@@ -254,6 +304,11 @@ async function perfilView(v) {
     <form class="card" id="tar"><p class="mut" style="margin:0">Sugiere el importe según los km. Tú decides el precio final.</p>
       <div class="two"><div><label class="f">Bajada de bandera (€)</label><input name="base_eur" type="number" step="0.01" min="0" inputmode="decimal" value="${st.base_eur ?? ""}"></div><div><label class="f">Precio por km (€)</label><input name="per_km_eur" type="number" step="0.01" min="0" inputmode="decimal" value="${st.per_km_eur ?? ""}"></div></div>
       <div class="two"><div><label class="f">Mínimo por carrera (€)</label><input name="min_eur" type="number" step="0.01" min="0" inputmode="decimal" value="${st.min_eur ?? ""}"></div><div><label class="f">Factor carretera</label><input name="road_factor" type="number" step="0.05" min="1" max="2" inputmode="decimal" value="${st.road_factor ?? 1.3}"></div></div>
+      <b style="display:block;margin-top:16px">Recargos por horario</b>
+      <div class="two"><div><label class="f">Nocturno (%)</label><input name="night_pct" type="number" min="0" max="200" step="1" inputmode="numeric" value="${st.night_pct || ""}" placeholder="Ej.: 20"></div><div><label class="f">Fin de semana (%)</label><input name="weekend_pct" type="number" min="0" max="200" step="1" inputmode="numeric" value="${st.weekend_pct || ""}" placeholder="Ej.: 10"></div></div>
+      <div class="two"><div><label class="f">Nocturno desde</label><input name="night_from" type="time" value="${esc(st.night_from || "22:00")}"></div><div><label class="f">hasta</label><input name="night_to" type="time" value="${esc(st.night_to || "06:00")}"></div></div>
+      <b style="display:block;margin-top:16px">Zonas especiales</b><p class="mut" style="margin:2px 0 6px">Si la recogida o el destino caen dentro del radio, se aplica su precio fijo (por ejemplo, el aeropuerto) o su suplemento.</p>
+      <div id="zones"></div><button type="button" class="ghost sm" id="addzone">${ic("map")}Añadir zona en el mapa</button>
       <label class="check"><input type="checkbox" name="show_estimate" ${st.show_estimate ? "checked" : ""}>Mostrar el precio orientativo al cliente al pedir</label>
       <button class="ghost block" style="margin-top:10px">${ic("check")}Guardar tarifa</button></form>` : ""}
 
@@ -264,6 +319,9 @@ async function perfilView(v) {
     ${driver ? `<div class="sec"><h2>Mi vehículo</h2><span class="mut">Lo ve el cliente</span></div>
     <form class="card" id="veh"><div class="two"><div><label class="f">Vehículo</label><input name="vehicle" value="${esc(dsum?.driver_vehicle || "")}" placeholder="Ej.: Seat León negro"></div><div><label class="f">Matrícula</label><input name="plate" value="${esc(dsum?.driver_plate || "")}" placeholder="1234 ABC"></div></div>
       <button class="ghost block" style="margin-top:12px">${ic("check")}Guardar vehículo</button></form>` : ""}
+    <div class="sec"><h2>Avisos en este móvil</h2></div>
+    <div class="card" id="pushc"><div class="row"><div class="grow"><b id="pushs">Comprobando…</b><div class="mut">Te suena el móvil con cada aviso aunque la app esté cerrada.</div></div><button class="ghost sm" id="pushb" hidden></button></div>
+      <p class="mut" style="margin:8px 0 0;font-size:.8rem">En iPhone funciona si añades la app a la pantalla de inicio (Compartir → Añadir a pantalla de inicio).</p></div>
     <div class="sec"><h2>Seguridad</h2></div>
     <form class="card" id="pw"><label class="f">Contraseña actual</label><input name="current" type="password" autocomplete="current-password" required>
       <label class="f">Nueva contraseña (mínimo 10 caracteres)</label><input name="next" type="password" minlength="10" autocomplete="new-password" required>
@@ -294,7 +352,26 @@ async function perfilView(v) {
   });
   v.querySelector("#veh")?.addEventListener("submit", guard(async (e) => { e.preventDefault(); await api("/drv/me", "PATCH", formData(e.target)); toast("Vehículo guardado"); }));
   v.querySelector("#biz")?.addEventListener("submit", guard(async (e) => { e.preventDefault(); await api("/admin/business", "PUT", formData(e.target)); toast("Datos del negocio guardados"); }));
-  v.querySelector("#tar")?.addEventListener("submit", guard(async (e) => { e.preventDefault(); const b = formData(e.target); b.show_estimate = !!b.show_estimate; S.settings = await api("/admin/settings", "PUT", b); toast("Tarifa guardada"); }));
+  if (admin) {
+    const zones = (st.zones || []).map((z) => ({ ...z }));
+    const drawZones = () => {
+      const box = v.querySelector("#zones");
+      box.innerHTML = zones.map((z, i) => `<div class="zone"><div class="row"><b class="grow">${esc(z.name)}</b><button type="button" class="danger sm" data-zdel="${i}" aria-label="Quitar zona">${ic("trash")}</button></div>
+        <div class="two"><div><label class="f">Radio (km)</label><input data-z="${i}" data-k="radius_km" type="number" step="0.5" min="0.2" value="${z.radius_km}"></div><div><label class="f">Precio fijo (€)</label><input data-z="${i}" data-k="fixed_eur" type="number" step="0.5" min="0" value="${z.fixed_eur || ""}" placeholder="—"></div></div>
+        <label class="f">o suplemento (€)</label><input data-z="${i}" data-k="extra_eur" type="number" step="0.5" min="0" value="${z.extra_eur || ""}" placeholder="—"></div>`).join("") || `<div class="mut">Sin zonas.</div>`;
+      box.querySelectorAll("[data-z]").forEach((inp) => (inp.oninput = () => { zones[inp.dataset.z][inp.dataset.k] = Number(inp.value) || 0; }));
+      box.querySelectorAll("[data-zdel]").forEach((b) => (b.onclick = () => { zones.splice(+b.dataset.zdel, 1); drawZones(); }));
+    };
+    drawZones();
+    v.querySelector("#addzone").onclick = guard(async () => {
+      const name = (prompt("Nombre de la zona (ej.: Aeropuerto El Prat)") || "").trim(); if (!name) return;
+      const it = await mapPicker(GEO.pos || (await getPos()) || DEFAULT_CENTER, `Centro de «${name}»`, "b");
+      if (!it) return;
+      zones.push({ name, lat: it.lat, lng: it.lng, radius_km: 2, fixed_eur: 0, extra_eur: 0 }); drawZones();
+      toast("Zona añadida: pon su precio fijo o suplemento y guarda la tarifa");
+    });
+    v.querySelector("#tar").addEventListener("submit", guard(async (e) => { e.preventDefault(); const b = formData(e.target); b.show_estimate = !!b.show_estimate; b.zones = zones; S.settings = await api("/admin/settings", "PUT", b); toast("Tarifa guardada"); }));
+  }
   v.querySelector("#pw").onsubmit = guard(async (e) => { e.preventDefault(); await api("/password", "POST", formData(e.target)); e.target.reset(); toast("Contraseña actualizada"); });
   if (admin) {
     const drawBk = async () => {
@@ -312,6 +389,15 @@ async function perfilView(v) {
     await api("/client/delete-request", "POST", {}); toast("Solicitud enviada");
   }));
   v.querySelector("#out").onclick = guard(async () => { await api("/logout", "POST", {}); S.me = null; render(); });
+  const drawPush = async () => {
+    const st0 = await pushState().catch(() => "unsupported"), sEl = v.querySelector("#pushs"), bEl = v.querySelector("#pushb");
+    if (!sEl) return;
+    sEl.textContent = { on: "Activados en este móvil", off: "Desactivados", denied: "Bloqueados en el navegador", unsupported: "Este navegador no los permite" }[st0];
+    bEl.hidden = !(st0 === "on" || st0 === "off");
+    bEl.innerHTML = st0 === "on" ? `${ic("x")}Desactivar` : `${ic("bell")}Activar`;
+    bEl.onclick = guard(async () => { bEl.disabled = true; try { st0 === "on" ? await pushDisable() : await pushEnable(); toast(st0 === "on" ? "Avisos desactivados" : "Avisos activados"); } finally { bEl.disabled = false; drawPush(); } });
+  };
+  drawPush();
   fetch("/api/health").then((r) => r.json()).then((h) => { const el = v.querySelector("#ver"); if (el) el.textContent = "versión " + h.build; }).catch(() => {});
   v.querySelector("#audit")?.addEventListener("click", guard(auditModal));
 }
@@ -422,6 +508,14 @@ function activeTripCard(a) {
     ${d ? `<div class="row drvrow">${avatar(d.name, "", d.id, d.avatar_v)}<div class="grow"><b>${esc(d.name)}</b><div class="mut">${esc(d.vehicle || "")}${d.plate ? ` · <b class="plate">${esc(d.plate)}</b>` : ""}</div></div>${ph ? `<a class="btn ghost sm" href="tel:+${ph}" aria-label="Llamar">${ic("phone")}</a>` : ""}</div>` : `<div class="mut" style="margin-top:10px">Aún sin conductor asignado.</div>`}
   </div>`;
 }
+async function pushBanner(v) {
+  if (lsGet("carreras-push-no", false) || (await pushState().catch(() => "unsupported")) !== "off") return;
+  const el = document.createElement("div"); el.className = "card pushban";
+  el.innerHTML = `${ic("bell")}<div class="grow"><b>Activa los avisos</b><div class="mut">Te aviso al móvil ${S.me.role === "driver" ? "de solicitudes nuevas" : "cuando tu conductor vaya en camino"}, aunque la app esté cerrada.</div></div><button class="acc sm" data-y>Activar</button><button class="ghost sm" data-n aria-label="Ahora no">${ic("x")}</button>`;
+  v.prepend(el);
+  el.querySelector("[data-y]").onclick = guard(async () => { await pushEnable(); toast("Avisos activados"); el.remove(); });
+  el.querySelector("[data-n]").onclick = () => { lsSet("carreras-push-no", true); el.remove(); };
+}
 async function clienteInicio(v) {
   const [s, t, rq, dr, act, tr] = await Promise.all([api("/client/summary"), api("/client/trips?status=pending"), api("/client/requests"), api("/driver").catch(() => null), api("/client/active").catch(() => null), api("/client/to-rate").catch(() => ({ items: [] }))]);
   const pendReq = rq.items.filter((r) => r.status === "pending");
@@ -453,6 +547,7 @@ async function clienteInicio(v) {
     <div class="card">${t.items.map((x) => tripCard(x, { repeat: true })).join("") || empty("check", "Nada pendiente", "Todas tus carreras están pagadas.")}</div>`;
   bindRepeat(v, t.items); bindCopy(v);
   v.querySelector("#pedir").onclick = () => go("pedir");
+  pushBanner(v);
   v.querySelectorAll(".card.rate").forEach((card) => {
     let stars = 0;
     card.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { stars = +b.dataset.s; card.querySelectorAll("[data-s]").forEach((x) => x.classList.toggle("on", +x.dataset.s <= stars)); card.querySelector(".rsend").disabled = false; }));
@@ -589,9 +684,10 @@ async function acceptRequest(r) {
   const drv = S.me.role === "driver";
   const [st, staff] = await Promise.all([settings(), drv ? { items: [] } : api("/admin/staff")]);
   const km = hasC(r.pickup_lat, r.pickup_lng) && hasC(r.dropoff_lat, r.dropoff_lng) ? kmBetween({ lat: r.pickup_lat, lng: r.pickup_lng }, { lat: r.dropoff_lat, lng: r.dropoff_lng }) * (st.road_factor || 1.3) : null;
-  const sug = km !== null ? estimate(st, km) : null;
+  const tf = km !== null ? tariff(st, km, { a: { lat: r.pickup_lat, lng: r.pickup_lng }, b: { lat: r.dropoff_lat, lng: r.dropoff_lng }, date: r.req_date, time: r.req_time }) : null;
+  const sug = tf ? tf.price : null;
   modal(`<h2>Aceptar carrera</h2><p class="mut">${esc(r.client_name)} · ${fdateS(r.req_date)}${r.req_time ? " · " + esc(r.req_time) : ""}<br>${esc(r.pickup)} → ${esc(r.dropoff)}</p>
-    ${km !== null ? `<div class="dist">${ic("map")}<span>≈ <b>${km.toFixed(1).replace(".", ",")} km</b> por carretera (estimado)${sug !== null ? ` · Tarifa sugerida <b>${eur(sug * 100)}</b>` : ` · Configura tu tarifa en «Mi cuenta» para ver un precio sugerido`}</span></div>` : ""}
+    ${km !== null ? `<div class="dist">${ic("map")}<span>≈ <b>${km.toFixed(1).replace(".", ",")} km</b> por carretera (estimado)${sug !== null ? ` · Tarifa sugerida <b>${eur(sug * 100)}</b>${tf.why.length ? ` <small>(${esc(tf.why.join(", "))})</small>` : ""}` : ` · Configura tu tarifa en «Mi cuenta» para ver un precio sugerido`}</span></div>` : ""}
     <form id="f"><label class="f">Importe (€)</label><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${sug ?? ""}" required>
     ${drv ? "" : `<label class="f">¿Quién la hace?</label><select name="driver_id">${staff.items.map((d) => `<option value="${d.id}" ${!d.staff ? "selected" : ""}>${esc(d.staff ? d.name : d.name + " (yo)")}${d.staff && !d.available ? " · no disponible" : ""}</option>`).join("")}<option value="">Sin asignar</option></select>`}
     <label class="f">Mensaje para el cliente (opcional)</label><input name="note" placeholder="Ej.: paso 10 minutos antes">
@@ -858,6 +954,7 @@ async function drvInicio(v) {
   const serving = t.items.some((x) => x.status === "en_camino" || x.status === "en_curso");
   serving ? trackStart() : trackStop();
   v.querySelector("#cerrar").onclick = () => dayClose();
+  pushBanner(v);
   if (s.cash_cents) {
     const c = await api("/drv/cash");
     v.querySelector("#cash").innerHTML = c.items.map((p) => `<div class="li" style="cursor:default"><div class="av" style="background:var(--warn-bg);color:var(--warn)">${ic("euro")}</div><div class="grow"><div class="name">${esc(p.client_name)}</div><div class="mut">${fdate(p.pay_date)} · ${esc(p.method)}</div></div><span class="amt">${eur(p.amount_cents)}</span><a class="btn ghost sm" href="/api/receipt/${p.id}" target="_blank" rel="noopener" aria-label="Recibo">${ic("file")}</a></div>`).join("");
@@ -962,11 +1059,27 @@ function kmBetween(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 async function settings() { if (!S.settings) S.settings = await api("/settings").catch(() => ({ show_estimate: false, road_factor: 1.3 })); return S.settings; }
-function estimate(st, km) {
-  if (!st || !(st.per_km_eur > 0 || st.base_eur > 0)) return null;
-  const v = Math.max(st.min_eur || 0, (st.base_eur || 0) + km * (st.per_km_eur || 0));
-  return Math.round(v * 2) / 2;
+// Tarifa: precio fijo por zona (aeropuerto…), o base + km con recargos nocturno, de fin de semana y por zona
+function tariff(st, km, ctx = {}) {
+  if (!st) return null;
+  const why = [], pts = [ctx.a, ctx.b].filter((p) => p && hasC(p.lat, p.lng));
+  const inZone = (z) => pts.some((p) => kmBetween({ lat: +p.lat, lng: +p.lng }, { lat: z.lat, lng: z.lng }) <= z.radius_km);
+  const zs = (st.zones || []).filter(inZone);
+  const fixed = zs.find((z) => z.fixed_eur > 0);
+  if (fixed) return { price: fixed.fixed_eur, why: [`precio fijo ${fixed.name}`] };
+  if (!(st.per_km_eur > 0 || st.base_eur > 0)) return null;
+  let v = (st.base_eur || 0) + km * (st.per_km_eur || 0);
+  const t = ctx.time, d = ctx.date;
+  if (st.night_pct > 0 && t) {
+    const night = st.night_from > st.night_to ? t >= st.night_from || t < st.night_to : t >= st.night_from && t < st.night_to;
+    if (night) { v *= 1 + st.night_pct / 100; why.push(`nocturno +${st.night_pct}%`); }
+  }
+  if (st.weekend_pct > 0 && d && [0, 6].includes(new Date(d + "T12:00:00").getDay())) { v *= 1 + st.weekend_pct / 100; why.push(`fin de semana +${st.weekend_pct}%`); }
+  for (const z of zs) if (z.extra_eur > 0) { v += z.extra_eur; why.push(`${z.name} +${eur(z.extra_eur * 100)}`); }
+  if (v < (st.min_eur || 0)) { v = st.min_eur; why.push("mínimo"); }
+  return { price: Math.round(v * 2) / 2, why };
 }
+function estimate(st, km, ctx) { const r = tariff(st, km, ctx); return r ? r.price : null; }
 const ptText = (lat, lng, text) => (hasC(lat, lng) ? `${lat},${lng}` : text);
 const gmapsUrl = (o) => `https://www.google.com/maps/dir/?api=1${o.from ? "&origin=" + encodeURIComponent(o.from) : ""}&destination=${encodeURIComponent(o.to)}&travelmode=driving`;
 const wazeUrl = (lat, lng, text) => (hasC(lat, lng) ? `https://waze.com/ul?ll=${lat},${lng}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(text)}&navigate=yes`);
@@ -1006,9 +1119,10 @@ async function bindRoute(root, { admin = false, onEstimate } = {}) {
     const a = get("pickup"), b = get("dropoff"), el = root.querySelector("#dist");
     if (hasC(a.lat, a.lng) && hasC(b.lat, b.lng)) {
       const km = kmBetween({ lat: +a.lat, lng: +a.lng }, { lat: +b.lat, lng: +b.lng }) * (st.road_factor || 1.3);
-      const price = (admin || st.show_estimate) ? estimate(st, km) : null;
+      const ctx = { a, b, date: root.querySelector("[name=trip_date],[name=req_date]")?.value, time: root.querySelector("[name=trip_time],[name=req_time]")?.value };
+      const tf = (admin || st.show_estimate) ? tariff(st, km, ctx) : null, price = tf ? tf.price : null;
       el.hidden = false;
-      el.innerHTML = `${ic("map")}<span>≈ <b>${km < 10 ? km.toFixed(1).replace(".", ",") : Math.round(km)} km</b> por carretera (estimado)${price !== null ? ` · Precio orientativo <b>${eur(price * 100)}</b>` : ""}</span>`;
+      el.innerHTML = `${ic("map")}<span>≈ <b>${km < 10 ? km.toFixed(1).replace(".", ",") : Math.round(km)} km</b> por carretera (estimado)${price !== null ? ` · Precio orientativo <b>${eur(price * 100)}</b>${tf.why.length ? ` <small>(${esc(tf.why.join(", "))})</small>` : ""}` : ""}</span>`;
       onEstimate && onEstimate(km, price);
     } else { el.hidden = true; onEstimate && onEstimate(null, null); }
   }
@@ -1071,6 +1185,7 @@ async function bindRoute(root, { admin = false, onEstimate } = {}) {
       toast("Lugar guardado"); drawChips();
     });
   });
+  root.querySelectorAll("[name=trip_date],[name=req_date],[name=trip_time],[name=req_time]").forEach((x) => x.addEventListener("change", update));
   root.querySelector("#swap").onclick = () => { const a = get("pickup"), b = get("dropoff"); set("pickup", b); set("dropoff", a); };
   drawChips(); update();
   return { get, set, update };
@@ -1270,4 +1385,28 @@ function clientEdit(c) {
   });
 }
 
+// ---------- Service worker y avisos push
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+const b64ToBytes = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
+async function pushState() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return "unsupported";
+  if (Notification.permission === "denied") return "denied";
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 4000))]);
+  if (!reg) return "unsupported";
+  return (await reg.pushManager.getSubscription()) ? "on" : "off";
+}
+async function pushEnable() {
+  const { key } = await api("/push/key");
+  if (!key) throw new Error("Los avisos push no están configurados en el servidor");
+  if ((await Notification.requestPermission()) !== "granted") throw new Error("No diste permiso para avisos. Actívalo en los ajustes del navegador.");
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+  await api("/push/subscribe", "POST", { endpoint: sub.endpoint });
+}
+async function pushDisable() {
+  const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+  if (sub) { await api("/push/unsubscribe", "POST", { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+}
 render();
+offlineBar();
+flushQueue();

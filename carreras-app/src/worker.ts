@@ -13,6 +13,9 @@ type Env = {
   REMINDER_DAYS?: string;
   GEO_BASE?: string;
   COPIAS?: KVNamespace;
+  VAPID_PUBLIC?: string;
+  VAPID_PRIVATE?: string;
+  VAPID_SUBJECT?: string;
 };
 type User = {
   id: string; email: string; name: string; phone: string | null; role: "admin" | "client" | "driver";
@@ -192,7 +195,8 @@ async function notify(env: Env, ctx: Ctx, target: { id: string; name: string; em
       }),
     }).catch(() => null));
   }
-  if (jobs.length) ctx.waitUntil(Promise.all(jobs));
+  jobs.push(sendPush(env, target.id).catch(() => null));
+  ctx.waitUntil(Promise.all(jobs));
 }
 
 // ---- Pulso: firma barata de los datos para refrescar la app en vivo
@@ -403,13 +407,14 @@ async function driverInfo(db: D1Database, id: string | null) {
   if (!d.staff) { const b = await getBusiness(db); return { name: b.biz_name || d.name, vehicle: b.vehicle, plate: b.plate, phone: b.biz_phone || d.phone || "" }; }
   return { name: d.name, vehicle: d.driver_vehicle || "", plate: d.driver_plate || "", phone: d.phone || "" };
 }
-async function createTrip(c: C, clientId: string, f: NonNullable<ReturnType<typeof tripFields>>, doNotify: boolean) {
+async function createTrip(c: C, clientId: string, f: NonNullable<ReturnType<typeof tripFields>>, doNotify: boolean, ckey: string | null = null) {
+  if (ckey) { const dup = await c.env.DB.prepare("SELECT id FROM trips WHERE client_key=?").bind(ckey).first<{ id: string }>(); if (dup) return dup.id; }
   const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=? AND role='client' AND active=1").bind(clientId).first<Target>();
   if (!cl) return null;
   if (!(await validDriver(c.env.DB, f.driver_id))) return null;
   const id = crypto.randomUUID();
-  await c.env.DB.prepare("INSERT INTO trips(id,client_id,trip_date,trip_time,pickup,dropoff,amount_cents,notes,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng,driver_id,status,status_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-    .bind(id, cl.id, f.trip_date, f.trip_time, f.pickup, f.dropoff, f.amount, f.notes, now(), f.pickup_lat, f.pickup_lng, f.dropoff_lat, f.dropoff_lng, f.driver_id, f.status, now()).run();
+  await c.env.DB.prepare("INSERT INTO trips(id,client_id,trip_date,trip_time,pickup,dropoff,amount_cents,notes,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng,driver_id,status,status_at,client_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(id, cl.id, f.trip_date, f.trip_time, f.pickup, f.dropoff, f.amount, f.notes, now(), f.pickup_lat, f.pickup_lng, f.dropoff_lat, f.dropoff_lng, f.driver_id, f.status, now(), ckey).run();
   if (doNotify) {
     const t = await clientTotals(c.env.DB, cl.id);
     await notify(c.env, c.executionCtx, cl, "Nueva carrera registrada", `${f.trip_date}${f.trip_time ? " " + f.trip_time : ""}: de ${f.pickup} a ${f.dropoff} por ${eur(f.amount)}. Saldo pendiente: ${eur(t.pending_cents)}.`);
@@ -447,6 +452,8 @@ app.post("/api/admin/payments", async (c) => {
   return registerPayment(c, b, c.get("user").id);
 });
 async function registerPayment(c: C, b: Record<string, unknown>, receivedBy: string) {
+  const ckey = str(b.client_key, 64) || null;
+  if (ckey) { const dup = await c.env.DB.prepare("SELECT id FROM payments WHERE client_key=?").bind(ckey).first<{ id: string }>(); if (dup) return c.json({ id: dup.id, duplicate: true }); }
   const amount = cents(b.amount), method = str(b.method, 40) || "Efectivo", pay_date = str(b.pay_date, 10) || today(), note = str(b.note, 300) || null;
   const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=? AND role='client' AND active=1").bind(str(b.client_id, 60)).first<Target>();
   if (!cl || !(amount > 0) || !isDate(pay_date)) return err(c, "Revisa cliente, fecha e importe");
@@ -456,7 +463,7 @@ async function registerPayment(c: C, b: Record<string, unknown>, receivedBy: str
   const totalPending = pendSel.reduce((s, t) => s + t.pending_cents, 0);
   if (amount > totalPending) return err(c, `El pago (${eur(amount)}) supera lo pendiente (${eur(totalPending)})`);
   const pid = crypto.randomUUID();
-  const stmts = [c.env.DB.prepare("INSERT INTO payments(id,client_id,pay_date,amount_cents,method,note,created_at,received_by,receipt_no) VALUES(?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(receipt_no),0)+1 FROM payments))").bind(pid, cl.id, pay_date, amount, method, note, now(), receivedBy)];
+  const stmts = [c.env.DB.prepare("INSERT INTO payments(id,client_id,pay_date,amount_cents,method,note,created_at,received_by,receipt_no,client_key) VALUES(?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(receipt_no),0)+1 FROM payments),?)").bind(pid, cl.id, pay_date, amount, method, note, now(), receivedBy, ckey)];
   let left = amount;
   for (const t of pendSel) {
     if (left <= 0) break;
@@ -692,7 +699,10 @@ app.delete("/api/places/:id", async (c) => {
 async function getSettings(db: D1Database) {
   const rows = (await db.prepare("SELECT key,value FROM settings").all<{ key: string; value: string }>()).results;
   const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  return { base_eur: Number(m.base_eur ?? 0), per_km_eur: Number(m.per_km_eur ?? 0), min_eur: Number(m.min_eur ?? 0), road_factor: Number(m.road_factor ?? 1.3), show_estimate: m.show_estimate === "1" };
+  let zones: unknown[] = [];
+  try { zones = JSON.parse(m.zones || "[]"); } catch { zones = []; }
+  return { base_eur: Number(m.base_eur ?? 0), per_km_eur: Number(m.per_km_eur ?? 0), min_eur: Number(m.min_eur ?? 0), road_factor: Number(m.road_factor ?? 1.3), show_estimate: m.show_estimate === "1",
+    night_pct: Number(m.night_pct ?? 0), night_from: m.night_from || "22:00", night_to: m.night_to || "06:00", weekend_pct: Number(m.weekend_pct ?? 0), zones };
 }
 app.use("/api/settings", auth as never);
 app.get("/api/settings", async (c) => {
@@ -703,7 +713,14 @@ app.get("/api/settings", async (c) => {
 app.put("/api/admin/settings", async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const num = (v: unknown, max: number) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) && n >= 0 && n <= max ? String(Math.round(n * 100) / 100) : "0"; };
-  const vals: [string, string][] = [["base_eur", num(b.base_eur, 1000)], ["per_km_eur", num(b.per_km_eur, 100)], ["min_eur", num(b.min_eur, 1000)], ["road_factor", String(Math.min(2, Math.max(1, Number(b.road_factor) || 1.3)))], ["show_estimate", b.show_estimate ? "1" : "0"]];
+  const hm = (v: unknown, d: string) => (/^\d{2}:\d{2}$/.test(String(v || "")) ? String(v) : d);
+  const zones = Array.isArray(b.zones) ? (b.zones as Record<string, unknown>[]).slice(0, 20).map((z) => ({
+    name: str(z.name, 60), lat: coord(z.lat, 90), lng: coord(z.lng, 180), radius_km: Math.min(50, Math.max(0.2, Number(z.radius_km) || 2)),
+    fixed_eur: Number(z.fixed_eur) > 0 ? Math.round(Number(z.fixed_eur) * 100) / 100 : 0, extra_eur: Number(z.extra_eur) > 0 ? Math.round(Number(z.extra_eur) * 100) / 100 : 0,
+  })).filter((z) => z.name && z.lat !== null && z.lng !== null) : undefined;
+  const vals: [string, string][] = [["base_eur", num(b.base_eur, 1000)], ["per_km_eur", num(b.per_km_eur, 100)], ["min_eur", num(b.min_eur, 1000)], ["road_factor", String(Math.min(2, Math.max(1, Number(b.road_factor) || 1.3)))], ["show_estimate", b.show_estimate ? "1" : "0"],
+    ["night_pct", num(b.night_pct, 200)], ["night_from", hm(b.night_from, "22:00")], ["night_to", hm(b.night_to, "06:00")], ["weekend_pct", num(b.weekend_pct, 200)]];
+  if (zones) vals.push(["zones", JSON.stringify(zones)]);
   await c.env.DB.batch(vals.map(([k, v]) => c.env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(k, v)));
   return c.json(await getSettings(c.env.DB));
 });
@@ -953,7 +970,7 @@ app.get("/api/drv/trips", async (c) => {
 app.post("/api/drv/trips", async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const f = tripFields({ ...b, driver_id: c.get("user").id });
-  const id = f && (await createTrip(c, str(b.client_id, 60), f, b.notify !== false));
+  const id = f && (await createTrip(c, str(b.client_id, 60), f, b.notify !== false, str(b.client_key, 64) || null));
   if (!id) return err(c, "Revisa cliente, fecha, lugares e importe");
   return c.json({ id });
 });
@@ -1030,7 +1047,9 @@ app.post("/api/drv/expenses", async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const exp_date = str(b.exp_date, 10) || today(), category = EXP_CATS.includes(str(b.category, 30)) ? str(b.category, 30) : "Otros", amount = cents(b.amount), note = str(b.note, 300) || null;
   if (!isDate(exp_date) || !(amount > 0)) return err(c, "Revisa fecha e importe");
-  await c.env.DB.prepare("INSERT INTO expenses(id,exp_date,category,amount_cents,note,created_at,driver_id) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(), exp_date, category, amount, note, now(), c.get("user").id).run();
+  const ck = str(b.client_key, 64) || null;
+  if (ck && (await c.env.DB.prepare("SELECT 1 FROM expenses WHERE client_key=?").bind(ck).first())) return c.json({ ok: true, duplicate: true });
+  await c.env.DB.prepare("INSERT INTO expenses(id,exp_date,category,amount_cents,note,created_at,driver_id,client_key) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), exp_date, category, amount, note, now(), c.get("user").id, ck).run();
   return c.json({ ok: true });
 });
 
@@ -1085,10 +1104,12 @@ async function daySummary(db: D1Database, driverId: string, day: string) {
 app.get("/api/drv/day", async (c) => c.json(await daySummary(c.env.DB, c.get("user").id, today())));
 app.post("/api/drv/day/close", async (c) => {
   const u = c.get("user"), b = await c.req.json().catch(() => ({}));
+  const ck = str(b.client_key, 64) || null;
+  if (ck && (await c.env.DB.prepare("SELECT 1 FROM day_closes WHERE client_key=?").bind(ck).first())) return c.json({ ok: true, duplicate: true });
   const s = (await daySummary(c.env.DB, u.id, today()))!;
   const note = str(b.note, 300) || null;
-  await c.env.DB.prepare("INSERT INTO day_closes(id,driver_id,day,trips,charged_cents,cash_cents,expenses_cents,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
-    .bind(crypto.randomUUID(), u.id, today(), s.trips, s.charged_cents, s.cash_cents, s.expenses_cents, note, now()).run();
+  await c.env.DB.prepare("INSERT INTO day_closes(id,driver_id,day,trips,charged_cents,cash_cents,expenses_cents,note,created_at,client_key) VALUES(?,?,?,?,?,?,?,?,?,?)")
+    .bind(crypto.randomUUID(), u.id, today(), s.trips, s.charged_cents, s.cash_cents, s.expenses_cents, note, now(), ck).run();
   await c.env.DB.prepare("UPDATE users SET available=0,last_lat=NULL,last_lng=NULL,last_loc_at=NULL WHERE id=?").bind(u.id).run();
   for (const a of await admins(c.env.DB))
     await notify(c.env, c.executionCtx, a, `Cierre de jornada · ${u.name}`, `${s.trips} carreras (${eur(Number(s.charged_cents))}). Cobrado hoy ${eur(Number(s.collected_cents))}. Gastos ${eur(Number(s.expenses_cents))}. Efectivo por entregar: ${eur(Number(s.cash_cents))}.${note ? " Nota: " + note : ""}`);
@@ -1156,6 +1177,46 @@ app.get("/api/health", async (c) => {
   } catch (e) { return c.json({ ok: false, build: BUILD, error: "db" }, 503); }
 });
 
+// ---- Notificaciones push (sin contenido cifrado: el móvil recibe un «toque» y la app lee el aviso con su sesión)
+const b64u = (buf: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+let vapidKey: CryptoKey | null = null;
+async function vapidJwt(env: Env, aud: string) {
+  if (!vapidKey) vapidKey = await crypto.subtle.importKey("jwk", JSON.parse(env.VAPID_PRIVATE!), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const enc2 = (o: object) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const data = `${enc2({ typ: "JWT", alg: "ES256" })}.${enc2({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: env.VAPID_SUBJECT || "https://example.com" })}`;
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, vapidKey, new TextEncoder().encode(data));
+  return `${data}.${b64u(sig)}`;
+}
+async function sendPush(env: Env, userId: string) {
+  if (!env.VAPID_PRIVATE || !env.VAPID_PUBLIC) return;
+  const subs = (await env.DB.prepare("SELECT id,endpoint FROM push_subs WHERE user_id=?").bind(userId).all<{ id: string; endpoint: string }>()).results;
+  for (const sub of subs) {
+    try {
+      const jwt = await vapidJwt(env, new URL(sub.endpoint).origin);
+      const r = await fetch(sub.endpoint, { method: "POST", headers: { Authorization: `vapid t=${jwt}, k=${env.VAPID_PUBLIC}`, TTL: "3600", Urgency: "high", "Content-Length": "0" } });
+      if (r.status === 404 || r.status === 410) await env.DB.prepare("DELETE FROM push_subs WHERE id=?").bind(sub.id).run();
+    } catch { /* se reintenta con el siguiente aviso */ }
+  }
+}
+app.use("/api/push/*", auth as never);
+app.get("/api/push/key", (c) => c.json({ key: c.env.VAPID_PUBLIC || null }));
+app.post("/api/push/subscribe", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const ep = str(b.endpoint, 1000);
+  if (!/^https:\/\//.test(ep)) return err(c, "Suscripción no válida");
+  await c.env.DB.prepare("INSERT INTO push_subs(id,user_id,endpoint,created_at) VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id").bind(crypto.randomUUID(), c.get("user").id, ep, now()).run();
+  return c.json({ ok: true });
+});
+app.post("/api/push/unsubscribe", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  await c.env.DB.prepare("DELETE FROM push_subs WHERE endpoint=? AND user_id=?").bind(str(b.endpoint, 1000), c.get("user").id).run();
+  return c.json({ ok: true });
+});
+app.get("/api/push/latest", async (c) => {
+  const n = await c.env.DB.prepare("SELECT title,body,created_at FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 1").bind(c.get("user").id).first();
+  return c.json({ item: n || null });
+});
+
 // ---- Admin: lugares frecuentes (autocompletar)
 app.get("/api/admin/places", async (c) => {
   const r = await c.env.DB.prepare(
@@ -1185,7 +1246,7 @@ app.all("/api/*", (c) => err(c, "No encontrado", 404));
 // ---- Archivos de la app (embebidos en el Worker); cualquier otra ruta devuelve la app
 app.get("*", (c) => {
   const f = FILES[c.req.path] || FILES["/index.html"];
-  const html = f.type.startsWith("text/html");
+  const html = f.type.startsWith("text/html") || c.req.path === "/sw.js";
   return new Response(f.body, { headers: {
     "Content-Type": f.type,
     "Cache-Control": html ? "no-cache" : "public, max-age=300",
