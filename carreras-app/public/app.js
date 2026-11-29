@@ -1635,7 +1635,7 @@ function waBuild(kind, d, b, extra = {}) {
   }
   return "";
 }
-const WA_KINDS = [["resumen", "Resumen"], ["recordatorio", "Recordar pago"], ["pendientes", "Pendientes"], ["pagos", "Pagos"], ["recibo", "Recibo"], ["carrera", "Carrera"]];
+const WA_KINDS = [["resumen", "Resumen"], ["recordatorio", "Recordar"], ["pendientes", "Pendientes"], ["pagos", "Pagos"], ["recibo", "Recibo"], ["carrera", "Carrera"]];
 // Compositor: elige el tipo, revisa o edita el texto y lo abre en WhatsApp
 async function waSend(clientId, kind = "resumen", extra = {}) {
   const [d, dr] = await Promise.all([api("/admin/clients/" + clientId), api("/driver").catch(() => null)]);
