@@ -1,0 +1,7 @@
+# Historial de publicaciones
+
+Lo escribe `npm run publicar`. Para restaurar la base de datos a antes de una publicación: `npx wrangler d1 time-travel restore carreras --bookmark=<marcador>`.
+
+| Fecha (UTC) | Commit | Versión | Base de datos | Marcador antes de publicar |
+|---|---|---|---|---|
+| 2026-11-29 16:40 | 6e84dda | 6e84dda-202611291640 | 8 migraciones | marcador D1 `00000024-00000002-00005132-55fb48da27f7f900015e3a3029a93564` |
