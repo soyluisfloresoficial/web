@@ -7,6 +7,16 @@ const URL_PROD = process.env.URL_PROD || "https://carreras.soyluisfloresoficial.
 const sh = (cmd, opts = {}) => execSync(cmd, { stdio: ["ignore", "pipe", "pipe"], ...opts }).toString();
 const run = (cmd) => execSync(cmd, { stdio: "inherit" });
 const step = (t) => console.log(`\n▶ ${t}`);
+// Petición HTTP con curl (respeta proxies del sistema); si no hay curl, usa fetch.
+async function get(url) {
+  try {
+    const out = execSync(`curl -s -m 15 -w "\\n%{http_code}" "${url}"`, { stdio: ["ignore", "pipe", "ignore"] }).toString();
+    const i = out.lastIndexOf("\n");
+    return { status: Number(out.slice(i + 1)), body: out.slice(0, i) };
+  } catch {
+    try { const r = await fetch(url); return { status: r.status, body: await r.text() }; } catch { return { status: 0, body: "" }; }
+  }
+}
 const fail = (m) => { console.error(`\n❌ PUBLICACIÓN DETENIDA: ${m}`); process.exit(1); };
 try {
   step("1/7 Todo guardado en git (lo publicado debe coincidir con un commit)");
@@ -36,11 +46,11 @@ try {
   let health = null;
   for (let i = 1; i <= 8; i++) {
     await new Promise((r) => setTimeout(r, 6000));
-    try { health = await (await fetch(`${URL_PROD}/api/health?x=${Date.now()}`)).json(); } catch { health = null; }
+    try { health = JSON.parse((await get(`${URL_PROD}/api/health?x=${Date.now()}`)).body); } catch { health = null; }
     console.log(`  intento ${i}: ${health ? `build ${health.build}, ok=${health.ok}` : "sin respuesta"}`);
     if (health?.ok && health.build === BUILD) break;
   }
-  const home = await fetch(URL_PROD + "/").then((r) => r.status).catch(() => 0);
+  const home = (await get(URL_PROD + "/")).status;
   if (!(health?.ok && health.build === BUILD && home === 200)) {
     step("⚠ La versión nueva no responde bien: VUELTA ATRÁS del código");
     try { run('npx wrangler rollback --message "Vuelta atrás automática: falló la comprobación de salud" -y'); } catch { console.error("  No se pudo hacer la vuelta atrás automática. Hazla en el panel: Worker carreras → Implementaciones."); }
