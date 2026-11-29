@@ -1201,7 +1201,7 @@ function loadLeaflet() {
   });
   return leafletP;
 }
-const tiles = (map) => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+const tiles = (map) => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", referrerPolicy: "strict-origin-when-cross-origin" }).addTo(map);
 const pinIcon = (k) => L.divIcon({ className: "", html: `<div class="mk ${k}"></div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
 const hasC = (lat, lng) => lat !== null && lat !== undefined && lat !== "" && lng !== null && lng !== undefined && lng !== "";
 function kmBetween(a, b) {

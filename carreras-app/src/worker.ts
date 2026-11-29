@@ -1411,7 +1411,7 @@ app.get("*", (c) => {
     "Content-Type": f.type,
     "Cache-Control": html ? "no-cache" : "public, max-age=300",
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "same-origin",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
     ...(html ? { "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'", "X-Frame-Options": "DENY" } : {}),
   } });
 });

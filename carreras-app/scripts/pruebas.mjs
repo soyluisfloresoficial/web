@@ -33,6 +33,7 @@ async function main() {
   const home = await anon("/");
   ok(home.status === 200 && home.text.includes('<div id="app">'), "la página principal carga");
   ok((home.headers.get("content-security-policy") || "").includes("default-src 'self'"), "cabecera de seguridad CSP presente");
+  ok(home.headers.get("referrer-policy") === "strict-origin-when-cross-origin", "la política de referente envía el dominio (OpenStreetMap bloquea los mapas sin él)");
   ok((await anon("/app.js")).status === 200 && (await anon("/vendor/leaflet.js")).status === 200, "app.js y Leaflet se sirven");
 
   console.log("2. Alta y acceso");
