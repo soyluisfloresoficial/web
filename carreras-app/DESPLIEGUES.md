@@ -9,3 +9,4 @@ Lo escribe `npm run publicar`. Para restaurar la base de datos a antes de una pu
 | 2026-11-29 18:45 | c0e1f2a | c0e1f2a-202611291844 | 10 migraciones | marcador D1 `0000002b-00000000-00005132-9d8c4f3e67b8de9279bdb3d16e72b771` |
 | 2026-11-29 19:05 | e2fcfa9 | e2fcfa9-202611291904 | 10 migraciones | marcador D1 `0000002e-0000000c-00005132-7c07d85b73681e6c61d51ab3527639ff` |
 | 2026-11-29 20:19 | 9ddb598 | 9ddb598-202611292018 | 10 migraciones | marcador D1 `00000035-00000002-00005132-7d664c2a4e5603ddc590c28bbebe30f2` |
+| 2026-11-29 20:23 | c76d56a | c76d56a-202611292023 | 10 migraciones | marcador D1 `00000036-00000004-00005132-eb458121cfed9987fb426101f3a62fc2` |
