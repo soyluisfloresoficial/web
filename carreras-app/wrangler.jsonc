@@ -5,11 +5,9 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "carreras", "database_id": "ffd1cbea-99b2-4320-89ee-24a14b226510", "migrations_dir": "migrations" }
   ],
-  // Dominio propio + ruta específica: la web tiene la ruta comodín *.soyluisflores.es/* y la más concreta gana.
-  "routes": [
-    { "pattern": "carreras.soyluisflores.es", "custom_domain": true },
-    { "pattern": "carreras.soyluisflores.es/*", "zone_name": "soyluisflores.es" }
-  ],
+  // Dominio propio. La web tiene la ruta comodín *.soyluisflores.es/*, así que el Worker «web»
+  // reenvía carreras.soyluisflores.es a este Worker por service binding (repo web, src/worker/index.ts).
+  "routes": [{ "pattern": "carreras.soyluisflores.es", "custom_domain": true }],
   "workers_dev": true,
   "kv_namespaces": [{ "binding": "COPIAS", "id": "cef6f2a446ee48d483bee7228cbb372f" }],
   "triggers": { "crons": ["0 8 * * 1"] },
