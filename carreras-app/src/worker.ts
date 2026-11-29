@@ -15,8 +15,8 @@ type Env = {
   COPIAS?: KVNamespace;
 };
 type User = {
-  id: string; email: string; name: string; phone: string | null; role: "admin" | "client";
-  active: number; notify_email: number; notify_whatsapp: number;
+  id: string; email: string; name: string; phone: string | null; role: "admin" | "client" | "driver";
+  active: number; notify_email: number; notify_whatsapp: number; staff?: string | null;
 };
 type Vars = { user: User };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
@@ -69,7 +69,7 @@ const auth = async (c: C, next: () => Promise<void>) => {
   const tok = getCookie(c, "sid");
   if (!tok) return err(c, "No has iniciado sesión", 401);
   const u = await c.env.DB.prepare(
-    `SELECT u.id,u.email,u.name,u.phone,u.role,u.active,u.notify_email,u.notify_whatsapp
+    `SELECT u.id,u.email,u.name,u.phone,CASE WHEN u.staff='driver' THEN 'driver' ELSE u.role END role,u.active,u.notify_email,u.notify_whatsapp,u.staff
      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`
   ).bind(await sha256(tok), now()).first<User>();
   if (!u || !u.active) return err(c, "Sesión no válida", 401);
@@ -117,7 +117,7 @@ app.post("/api/login", async (c) => {
     return err(c, "Correo o contraseña incorrectos", 401);
   }
   await createSession(c, u!.id);
-  return c.json({ ok: true, role: u!.role });
+  return c.json({ ok: true, role: u!.staff === "driver" ? "driver" : u!.role });
 });
 
 app.post("/api/logout", async (c) => {
@@ -177,11 +177,14 @@ async function notify(env: Env, ctx: Ctx, target: { id: string; name: string; em
 // ---- Pulso: firma barata de los datos para refrescar la app en vivo
 app.get("/api/pulse", async (c) => {
   const u = c.get("user");
-  const q = u.role === "admin"
-    ? c.env.DB.prepare(`SELECT (SELECT COUNT(*)||':'||COALESCE(SUM(amount_cents),0) FROM trips)||'|'||(SELECT COUNT(*)||':'||COALESCE(SUM(amount_cents),0) FROM payments)||'|'||
+  const q = u.role === "driver"
+    ? c.env.DB.prepare(`SELECT (SELECT COUNT(*)||':'||COALESCE(MAX(status_at),'') FROM trips WHERE driver_id=?1)||'|'||(SELECT COUNT(*) FROM trip_requests WHERE status='pending')||'|'||
+        (SELECT COUNT(*) FROM payments WHERE received_by=?1 AND settled_at IS NULL)||'|'||(SELECT COUNT(*) FROM notifications WHERE user_id=?1 AND read=0) sig`).bind(u.id)
+    : u.role === "admin"
+    ? c.env.DB.prepare(`SELECT (SELECT COUNT(*)||':'||COALESCE(SUM(amount_cents),0)||':'||COALESCE(MAX(status_at),'') FROM trips)||'|'||(SELECT COUNT(*)||':'||COALESCE(SUM(amount_cents),0) FROM payments)||'|'||
         (SELECT COUNT(*) FROM trip_requests WHERE status='pending')||'|'||(SELECT COUNT(*) FROM expenses)||'|'||(SELECT COUNT(*) FROM users)||'|'||
         (SELECT COUNT(*) FROM notifications WHERE user_id=?1 AND read=0) sig`).bind(u.id)
-    : c.env.DB.prepare(`SELECT (SELECT COUNT(*)||':'||COALESCE(SUM(amount_cents),0)||':'||COALESCE(MAX(created_at),'') FROM trips WHERE client_id=?1)||'|'||
+    : c.env.DB.prepare(`SELECT (SELECT COUNT(*)||':'||COALESCE(SUM(amount_cents),0)||':'||COALESCE(MAX(status_at),'')||':'||COALESCE(MAX(created_at),'') FROM trips WHERE client_id=?1)||'|'||
         (SELECT COUNT(*)||':'||COALESCE(SUM(amount_cents),0) FROM payments WHERE client_id=?1)||'|'||
         (SELECT COUNT(*)||':'||COALESCE(MAX(answered_at),'') FROM trip_requests WHERE client_id=?1)||'|'||
         (SELECT COUNT(*) FROM notifications WHERE user_id=?1 AND read=0) sig`).bind(u.id);
@@ -200,7 +203,7 @@ app.post("/api/notifications/read", async (c) => {
 });
 
 // ---- Consultas compartidas
-const TRIP_SQL = `SELECT t.id,t.client_id,t.trip_date,t.trip_time,t.pickup,t.pickup_lat,t.pickup_lng,t.dropoff_lat,t.dropoff_lng,t.dropoff,t.amount_cents,t.notes,
+const TRIP_SQL = `SELECT t.id,t.client_id,t.trip_date,t.trip_time,t.driver_id,t.status,t.status_at,(SELECT name FROM users WHERE id=t.driver_id) driver_name,t.pickup,t.pickup_lat,t.pickup_lng,t.dropoff_lat,t.dropoff_lng,t.dropoff,t.amount_cents,t.notes,
   COALESCE((SELECT SUM(a.amount_cents) FROM allocations a WHERE a.trip_id=t.id),0) paid_cents,
   (SELECT MAX(p.pay_date) FROM allocations a JOIN payments p ON p.id=a.payment_id WHERE a.trip_id=t.id) last_pay_date
   FROM trips t`;
@@ -363,20 +366,40 @@ function tripFields(b: Record<string, unknown>) {
   const tt = str(b.trip_time, 5), trip_time = /^\d{2}:\d{2}$/.test(tt) ? tt : null;
   const trip_date = str(b.trip_date, 10) || today(), pickup = str(b.pickup), dropoff = str(b.dropoff), amount = cents(b.amount), notes = str(b.notes, 500) || null;
   if (!isDate(trip_date) || !pickup || !dropoff || !(amount > 0)) return null;
-  return { trip_date, trip_time, pickup, dropoff, amount, notes, ...coords(b) };
+  const driver_id = str(b.driver_id, 60) || null;
+  const st = str(b.status, 20), status = TRIP_STATUS.includes(st) ? st : trip_date > today() ? "programada" : "completada";
+  return { trip_date, trip_time, pickup, dropoff, amount, notes, driver_id, status, ...coords(b) };
+}
+const TRIP_STATUS = ["programada", "en_camino", "en_curso", "completada"];
+async function validDriver(db: D1Database, id: string | null) {
+  if (!id) return true;
+  return !!(await db.prepare("SELECT 1 FROM users WHERE id=? AND role='admin' AND active=1").bind(id).first());
+}
+async function driverInfo(db: D1Database, id: string | null) {
+  if (!id) return null;
+  const d = await db.prepare("SELECT u.name,u.phone,u.driver_vehicle,u.driver_plate,u.staff FROM users u WHERE id=?").bind(id).first<{ name: string; phone: string | null; driver_vehicle: string | null; driver_plate: string | null; staff: string | null }>();
+  if (!d) return null;
+  if (!d.staff) { const b = await getBusiness(db); return { name: b.biz_name || d.name, vehicle: b.vehicle, plate: b.plate, phone: b.biz_phone || d.phone || "" }; }
+  return { name: d.name, vehicle: d.driver_vehicle || "", plate: d.driver_plate || "", phone: d.phone || "" };
+}
+async function createTrip(c: C, clientId: string, f: NonNullable<ReturnType<typeof tripFields>>, doNotify: boolean) {
+  const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=? AND role='client' AND active=1").bind(clientId).first<Target>();
+  if (!cl) return null;
+  if (!(await validDriver(c.env.DB, f.driver_id))) return null;
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare("INSERT INTO trips(id,client_id,trip_date,trip_time,pickup,dropoff,amount_cents,notes,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng,driver_id,status,status_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(id, cl.id, f.trip_date, f.trip_time, f.pickup, f.dropoff, f.amount, f.notes, now(), f.pickup_lat, f.pickup_lng, f.dropoff_lat, f.dropoff_lng, f.driver_id, f.status, now()).run();
+  if (doNotify) {
+    const t = await clientTotals(c.env.DB, cl.id);
+    await notify(c.env, c.executionCtx, cl, "Nueva carrera registrada", `${f.trip_date}${f.trip_time ? " " + f.trip_time : ""}: de ${f.pickup} a ${f.dropoff} por ${eur(f.amount)}. Saldo pendiente: ${eur(t.pending_cents)}.`);
+  }
+  return id;
 }
 app.post("/api/admin/trips", async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const f = tripFields(b);
-  const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=? AND role='client' AND active=1").bind(str(b.client_id, 60)).first<Target>();
-  if (!f || !cl) return err(c, "Revisa cliente, fecha, lugares e importe");
-  const id = crypto.randomUUID();
-  await c.env.DB.prepare("INSERT INTO trips(id,client_id,trip_date,trip_time,pickup,dropoff,amount_cents,notes,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
-    .bind(id, cl.id, f.trip_date, f.trip_time, f.pickup, f.dropoff, f.amount, f.notes, now(), f.pickup_lat, f.pickup_lng, f.dropoff_lat, f.dropoff_lng).run();
-  if (b.notify !== false) {
-    const t = await clientTotals(c.env.DB, cl.id);
-    await notify(c.env, c.executionCtx, cl, "Nueva carrera registrada", `${f.trip_date}: de ${f.pickup} a ${f.dropoff} por ${eur(f.amount)}. Saldo pendiente: ${eur(t.pending_cents)}.`);
-  }
+  const id = f && (await createTrip(c, str(b.client_id, 60), f, b.notify !== false));
+  if (!id) return err(c, "Revisa cliente, conductor, fecha, lugares e importe");
   return c.json({ id });
 });
 app.patch("/api/admin/trips/:id", async (c) => {
@@ -385,7 +408,8 @@ app.patch("/api/admin/trips/:id", async (c) => {
   const id = c.req.param("id");
   const paid = await c.env.DB.prepare("SELECT COALESCE(SUM(amount_cents),0) p FROM allocations WHERE trip_id=?").bind(id).first<{ p: number }>();
   if (f.amount < paid!.p) return err(c, "El importe no puede ser menor a lo ya pagado de esta carrera");
-  await c.env.DB.prepare("UPDATE trips SET trip_date=?,trip_time=?,pickup=?,dropoff=?,amount_cents=?,notes=?,pickup_lat=?,pickup_lng=?,dropoff_lat=?,dropoff_lng=? WHERE id=?").bind(f.trip_date, f.trip_time, f.pickup, f.dropoff, f.amount, f.notes, f.pickup_lat, f.pickup_lng, f.dropoff_lat, f.dropoff_lng, id).run();
+  if (!(await validDriver(c.env.DB, f.driver_id))) return err(c, "Conductor no válido");
+  await c.env.DB.prepare("UPDATE trips SET trip_date=?,trip_time=?,pickup=?,dropoff=?,amount_cents=?,notes=?,pickup_lat=?,pickup_lng=?,dropoff_lat=?,dropoff_lng=?,driver_id=?,status=?,status_at=CASE WHEN status<>? THEN ? ELSE status_at END WHERE id=?").bind(f.trip_date, f.trip_time, f.pickup, f.dropoff, f.amount, f.notes, f.pickup_lat, f.pickup_lng, f.dropoff_lat, f.dropoff_lng, f.driver_id, f.status, f.status, now(), id).run();
   return c.json({ ok: true });
 });
 app.delete("/api/admin/trips/:id", async (c) => {
@@ -399,6 +423,9 @@ app.delete("/api/admin/trips/:id", async (c) => {
 // ---- Admin: pagos (se aplican a las carreras más antiguas primero, o a una carrera concreta)
 app.post("/api/admin/payments", async (c) => {
   const b = await c.req.json().catch(() => ({}));
+  return registerPayment(c, b, c.get("user").id);
+});
+async function registerPayment(c: C, b: Record<string, unknown>, receivedBy: string) {
   const amount = cents(b.amount), method = str(b.method, 40) || "Efectivo", pay_date = str(b.pay_date, 10) || today(), note = str(b.note, 300) || null;
   const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=? AND role='client' AND active=1").bind(str(b.client_id, 60)).first<Target>();
   if (!cl || !(amount > 0) || !isDate(pay_date)) return err(c, "Revisa cliente, fecha e importe");
@@ -408,7 +435,7 @@ app.post("/api/admin/payments", async (c) => {
   const totalPending = pendSel.reduce((s, t) => s + t.pending_cents, 0);
   if (amount > totalPending) return err(c, `El pago (${eur(amount)}) supera lo pendiente (${eur(totalPending)})`);
   const pid = crypto.randomUUID();
-  const stmts = [c.env.DB.prepare("INSERT INTO payments(id,client_id,pay_date,amount_cents,method,note,created_at) VALUES(?,?,?,?,?,?,?)").bind(pid, cl.id, pay_date, amount, method, note, now())];
+  const stmts = [c.env.DB.prepare("INSERT INTO payments(id,client_id,pay_date,amount_cents,method,note,created_at,received_by) VALUES(?,?,?,?,?,?,?,?)").bind(pid, cl.id, pay_date, amount, method, note, now(), receivedBy)];
   let left = amount;
   for (const t of pendSel) {
     if (left <= 0) break;
@@ -422,7 +449,7 @@ app.post("/api/admin/payments", async (c) => {
     await notify(c.env, c.executionCtx, cl, "Pago recibido", `Hemos registrado tu pago de ${eur(amount)} (${method}) del ${pay_date}. Saldo pendiente: ${eur(t.pending_cents)}.`);
   }
   return c.json({ id: pid });
-});
+}
 app.delete("/api/admin/payments/:id", async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM allocations WHERE payment_id=?").bind(c.req.param("id")),
@@ -455,8 +482,8 @@ app.delete("/api/admin/expenses/:id", async (c) => {
 });
 
 // ---- Solicitudes de carrera (el cliente pide, el admin acepta con importe o rechaza)
-async function admins(db: D1Database) {
-  return (await db.prepare("SELECT id,name,email,phone,notify_email,0 notify_whatsapp FROM users WHERE role='admin' AND active=1").all<Target>()).results;
+async function admins(db: D1Database, withDrivers = false) {
+  return (await db.prepare(`SELECT id,name,email,phone,notify_email,0 notify_whatsapp FROM users WHERE role='admin' AND active=1 ${withDrivers ? "AND (staff IS NULL OR available=1)" : "AND staff IS NULL"}`).all<Target>()).results;
 }
 app.post("/api/client/requests", async (c) => {
   const u = c.get("user");
@@ -471,7 +498,7 @@ app.post("/api/client/requests", async (c) => {
   const id = crypto.randomUUID(), k = coords(b);
   await c.env.DB.prepare("INSERT INTO trip_requests(id,client_id,req_date,req_time,pickup,dropoff,note,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
     .bind(id, u.id, req_date, req_time, pickup, dropoff, note, now(), k.pickup_lat, k.pickup_lng, k.dropoff_lat, k.dropoff_lng).run();
-  for (const a of await admins(c.env.DB))
+  for (const a of await admins(c.env.DB, true))
     await notify(c.env, c.executionCtx, a, "Nueva solicitud de carrera", `${u.name} pide carrera el ${req_date}${req_time ? " a las " + req_time : ""}: de ${pickup} a ${dropoff}.`);
   return c.json({ id });
 });
@@ -494,21 +521,27 @@ app.get("/api/admin/requests", async (c) => {
 });
 app.post("/api/admin/requests/:id/accept", async (c) => {
   const b = await c.req.json().catch(() => ({}));
+  const drv = str(b.driver_id, 60) || null;
+  if (!(await validDriver(c.env.DB, drv))) return err(c, "Conductor no válido");
+  return acceptRequest(c, c.req.param("id"), b, drv);
+});
+async function acceptRequest(c: C, reqId: string, b: Record<string, unknown>, driverId: string | null) {
   const amount = cents(b.amount);
   if (!(amount > 0)) return err(c, "Indica el importe de la carrera");
-  const r = await c.env.DB.prepare("SELECT * FROM trip_requests WHERE id=? AND status='pending'").bind(c.req.param("id")).first<Record<string, string>>();
+  const r = await c.env.DB.prepare("SELECT * FROM trip_requests WHERE id=? AND status='pending'").bind(reqId).first<Record<string, string>>();
   if (!r) return err(c, "La solicitud ya no está pendiente", 409);
   const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=? AND active=1").bind(r.client_id).first<Target>();
   if (!cl) return err(c, "Cliente inactivo", 409);
   const tid = crypto.randomUUID(), note = str(b.note, 300) || null;
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT INTO trips(id,client_id,trip_date,trip_time,pickup,dropoff,amount_cents,notes,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(tid, r.client_id, r.req_date, r.req_time, r.pickup, r.dropoff, amount, r.note, now(), r.pickup_lat ?? null, r.pickup_lng ?? null, r.dropoff_lat ?? null, r.dropoff_lng ?? null),
-    c.env.DB.prepare("UPDATE trip_requests SET status='accepted', trip_id=?, answer_note=?, answered_at=? WHERE id=?").bind(tid, note, now(), r.id),
+    c.env.DB.prepare("INSERT INTO trips(id,client_id,trip_date,trip_time,pickup,dropoff,amount_cents,notes,created_at,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng,driver_id,status,status_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(tid, r.client_id, r.req_date, r.req_time, r.pickup, r.dropoff, amount, r.note, now(), r.pickup_lat ?? null, r.pickup_lng ?? null, r.dropoff_lat ?? null, r.dropoff_lng ?? null, driverId, "programada", now()),
+    c.env.DB.prepare("UPDATE trip_requests SET status='accepted', trip_id=?, answer_note=?, answered_at=?, driver_id=? WHERE id=?").bind(tid, note, now(), driverId, r.id),
   ]);
   const t = await clientTotals(c.env.DB, cl.id);
-  await notify(c.env, c.executionCtx, cl, "Carrera confirmada", `Tu carrera del ${r.req_date}${r.req_time ? " a las " + r.req_time : ""} de ${r.pickup} a ${r.dropoff} está confirmada por ${eur(amount)}.${note ? " " + note : ""} Saldo pendiente: ${eur(t.pending_cents)}.`);
+  const d = await driverInfo(c.env.DB, driverId);
+  await notify(c.env, c.executionCtx, cl, "Carrera confirmada", `Tu carrera del ${r.req_date}${r.req_time ? " a las " + r.req_time : ""} de ${r.pickup} a ${r.dropoff} está confirmada por ${eur(amount)}.${d ? ` Conductor: ${d.name}${d.vehicle ? ", " + d.vehicle : ""}${d.plate ? " (" + d.plate + ")" : ""}.` : ""}${note ? " " + note : ""} Saldo pendiente: ${eur(t.pending_cents)}.`);
   return c.json({ trip_id: tid });
-});
+}
 app.post("/api/admin/requests/:id/reject", async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const note = str(b.note, 300) || null;
@@ -522,7 +555,7 @@ app.post("/api/admin/requests/:id/reject", async (c) => {
 
 // ---- Invitaciones: enlace de un solo uso para que el cliente elija su contraseña
 const INVITE_DAYS = 7;
-async function createInvite(c: C, userId: string) {
+async function createInvite(c: C, userId: string, _staff = false) {
   const token = hex(crypto.getRandomValues(new Uint8Array(24)));
   const exp = new Date(Date.now() + INVITE_DAYS * 864e5).toISOString();
   await c.env.DB.batch([
@@ -535,7 +568,7 @@ async function findInvite(c: C, token: string) {
   if (!/^[0-9a-f]{48}$/.test(token)) return null;
   return c.env.DB.prepare(
     `SELECT i.token_hash,u.id,u.name,u.email FROM invites i JOIN users u ON u.id=i.user_id
-     WHERE i.token_hash=? AND i.used_at IS NULL AND i.expires_at>? AND u.active=1 AND u.role='client'`
+     WHERE i.token_hash=? AND i.used_at IS NULL AND i.expires_at>? AND u.active=1 AND (u.role='client' OR u.staff='driver')`
   ).bind(await sha256(token), now()).first<{ token_hash: string; id: string; name: string; email: string }>();
 }
 app.post("/api/admin/clients/:id/invite", async (c) => {
@@ -609,12 +642,12 @@ app.use("/api/places/*", auth as never);
 app.get("/api/places", async (c) => {
   const u = c.get("user");
   const saved = (await c.env.DB.prepare("SELECT id,label,address,lat,lng FROM saved_places WHERE user_id=? ORDER BY created_at").bind(u.id).all()).results;
-  const recentSql = u.role === "admin"
+  const recentSql = u.role === "admin" || u.role === "driver"
     ? `SELECT address,lat,lng FROM (SELECT pickup address,pickup_lat lat,pickup_lng lng,created_at FROM trips UNION ALL SELECT dropoff,dropoff_lat,dropoff_lng,created_at FROM trips) GROUP BY address ORDER BY COUNT(*) DESC, MAX(created_at) DESC LIMIT 8`
     : `SELECT address,lat,lng FROM (SELECT pickup address,pickup_lat lat,pickup_lng lng,created_at FROM trips WHERE client_id=?1 UNION ALL SELECT dropoff,dropoff_lat,dropoff_lng,created_at FROM trips WHERE client_id=?1
         UNION ALL SELECT pickup,pickup_lat,pickup_lng,created_at FROM trip_requests WHERE client_id=?1 UNION ALL SELECT dropoff,dropoff_lat,dropoff_lng,created_at FROM trip_requests WHERE client_id=?1) GROUP BY address ORDER BY MAX(created_at) DESC LIMIT 6`;
   const st = c.env.DB.prepare(recentSql);
-  const recent = (await (u.role === "admin" ? st : st.bind(u.id)).all()).results;
+  const recent = (await (u.role === "admin" || u.role === "driver" ? st : st.bind(u.id)).all()).results;
   return c.json({ saved, recent });
 });
 app.post("/api/places", async (c) => {
@@ -642,7 +675,7 @@ async function getSettings(db: D1Database) {
 app.use("/api/settings", auth as never);
 app.get("/api/settings", async (c) => {
   const s = await getSettings(c.env.DB);
-  if (c.get("user").role !== "admin" && !s.show_estimate) return c.json({ show_estimate: false, road_factor: s.road_factor });
+  if (c.get("user").role === "client" && !s.show_estimate) return c.json({ show_estimate: false, road_factor: s.road_factor });
   return c.json(s);
 });
 app.put("/api/admin/settings", async (c) => {
@@ -701,7 +734,7 @@ app.delete("/api/profile/avatar", async (c) => {
 // Fotos: cada uno ve la suya; el admin ve todas; los clientes ven la del admin (su conductor)
 app.get("/api/avatar/:id", async (c) => {
   const u = c.get("user"), id = c.req.param("id");
-  if (u.role !== "admin" && u.id !== id) {
+  if (u.role !== "admin" && u.role !== "driver" && u.id !== id) {
     const t = await c.env.DB.prepare("SELECT role FROM users WHERE id=?").bind(id).first<{ role: string }>();
     if (t?.role !== "admin") return err(c, "No disponible", 404);
   }
@@ -719,7 +752,7 @@ async function getBusiness(db: D1Database) {
   return Object.fromEntries(BIZ_KEYS.map((k) => [k, m[k] || ""])) as Record<(typeof BIZ_KEYS)[number], string>;
 }
 app.get("/api/driver", async (c) => {
-  const a = await c.env.DB.prepare("SELECT id,name,phone,avatar_v FROM users WHERE role='admin' AND active=1 ORDER BY created_at LIMIT 1").first<{ id: string; name: string; phone: string | null; avatar_v: number }>();
+  const a = await c.env.DB.prepare("SELECT id,name,phone,avatar_v FROM users WHERE role='admin' AND staff IS NULL AND active=1 ORDER BY created_at LIMIT 1").first<{ id: string; name: string; phone: string | null; avatar_v: number }>();
   const biz = await getBusiness(c.env.DB);
   return c.json({ driver: a ? { id: a.id, name: a.name, avatar_v: a.avatar_v, phone: biz.biz_phone || a.phone || "" } : null, business: biz });
 });
@@ -801,6 +834,183 @@ app.get("/api/admin/backups/:key", async (c) => {
   const body = await c.env.COPIAS.get(key);
   if (!body) return err(c, "No encontrada", 404);
   return new Response(body, { headers: dlHeaders(`carreras-${key}.json`) });
+});
+
+// ================= CONDUCTORES =================
+// Admin: alta y gestión de conductores (role='admin' + staff='driver'; el servidor los trata como rol «driver»)
+app.get("/api/admin/drivers", async (c) => {
+  const month = today().slice(0, 7);
+  const r = await c.env.DB.prepare(
+    `SELECT u.id,u.name,u.email,u.phone,u.active,u.pass_set,u.avatar_v,u.driver_vehicle,u.driver_plate,u.available,u.commission_pct,u.created_at,
+       (SELECT COUNT(*) FROM trips WHERE driver_id=u.id AND trip_date LIKE ?1||'%') month_trips,
+       COALESCE((SELECT SUM(amount_cents) FROM trips WHERE driver_id=u.id AND trip_date LIKE ?1||'%'),0) month_charged_cents,
+       COALESCE((SELECT SUM(amount_cents) FROM payments WHERE received_by=u.id AND settled_at IS NULL),0) cash_cents,
+       (SELECT COUNT(*) FROM payments WHERE received_by=u.id AND settled_at IS NULL) cash_count,
+       (SELECT COUNT(*) FROM trips WHERE driver_id=u.id AND status IN ('en_camino','en_curso')) active_trips
+     FROM users u WHERE u.staff='driver' ORDER BY u.name`
+  ).bind(month).all();
+  return c.json({ items: r.results });
+});
+app.post("/api/admin/drivers", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const name = str(b.name, 100), email = str(b.email).toLowerCase(), phone = str(b.phone, 30) || null;
+  if (!name || !/^\S+@\S+\.\S+$/.test(email)) return err(c, "Indica nombre y un correo válido");
+  if (await c.env.DB.prepare("SELECT 1 FROM users WHERE email=?").bind(email).first()) return err(c, "Ese correo ya existe", 409);
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16))), id = crypto.randomUUID();
+  const pct = Math.min(100, Math.max(0, Number(b.commission_pct) || 0));
+  await c.env.DB.prepare("INSERT INTO users(id,email,name,phone,role,staff,pass_hash,pass_salt,pass_set,notify_email,driver_vehicle,driver_plate,commission_pct,consent_at,created_at) VALUES(?,?,?,?,'admin','driver',?,?,0,1,?,?,?,?,?)")
+    .bind(id, email, name, phone, await hashPass(hex(crypto.getRandomValues(new Uint8Array(32))), salt), salt, str(b.vehicle, 80) || null, str(b.plate, 15) || null, pct, now(), now()).run();
+  return c.json({ id, ...(await createInvite(c, id)) });
+});
+app.patch("/api/admin/drivers/:id", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const id = c.req.param("id");
+  const cur = await c.env.DB.prepare("SELECT * FROM users WHERE id=? AND staff='driver'").bind(id).first<Record<string, unknown>>();
+  if (!cur) return err(c, "Conductor no encontrado", 404);
+  const v = (k: string, max: number) => (b[k] !== undefined ? str(b[k], max) || null : (cur[k] as string | null));
+  const pct = b.commission_pct !== undefined ? Math.min(100, Math.max(0, Number(b.commission_pct) || 0)) : cur.commission_pct;
+  const active = b.active === undefined ? cur.active : b.active ? 1 : 0;
+  await c.env.DB.prepare("UPDATE users SET name=?,phone=?,driver_vehicle=?,driver_plate=?,commission_pct=?,active=? WHERE id=?")
+    .bind(str(b.name, 100) || cur.name, v("phone", 30), b.vehicle !== undefined ? str(b.vehicle, 80) || null : cur.driver_vehicle, b.plate !== undefined ? str(b.plate, 15) || null : cur.driver_plate, pct, active, id).run();
+  if (!active) await c.env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(id).run();
+  return c.json({ ok: true });
+});
+app.post("/api/admin/drivers/:id/invite", async (c) => {
+  const u = await c.env.DB.prepare("SELECT id FROM users WHERE id=? AND staff='driver' AND active=1").bind(c.req.param("id")).first();
+  if (!u) return err(c, "Conductor no encontrado o inactivo", 404);
+  return c.json(await createInvite(c, c.req.param("id"), true));
+});
+app.get("/api/admin/drivers/:id/cash", async (c) => {
+  const r = await c.env.DB.prepare("SELECT p.id,p.pay_date,p.amount_cents,p.method,p.note,p.created_at,u.name client_name FROM payments p JOIN users u ON u.id=p.client_id WHERE p.received_by=? AND p.settled_at IS NULL ORDER BY p.pay_date").bind(c.req.param("id")).all();
+  return c.json({ items: r.results });
+});
+app.post("/api/admin/drivers/:id/settle", async (c) => {
+  const r = await c.env.DB.prepare("UPDATE payments SET settled_at=? WHERE received_by=? AND settled_at IS NULL").bind(now(), c.req.param("id")).run();
+  const d = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,0 notify_whatsapp FROM users WHERE id=?").bind(c.req.param("id")).first<Target>();
+  if (d && r.meta.changes) await notify(c.env, c.executionCtx, d, "Caja liquidada", `El administrador marcó como entregados ${r.meta.changes} cobros. Tu caja queda a cero.`);
+  return c.json({ settled: r.meta.changes });
+});
+app.get("/api/admin/staff", async (c) => {
+  const r = await c.env.DB.prepare("SELECT id,name,staff,available,avatar_v FROM users WHERE role='admin' AND active=1 ORDER BY staff IS NOT NULL, name").all();
+  return c.json({ items: r.results });
+});
+
+// Conductor: su propia app (solo sus carreras, su caja y las solicitudes abiertas)
+const driverOnly = async (c: C, next: () => Promise<void>) => {
+  if (c.get("user").role !== "driver") return err(c, "Solo conductores", 403);
+  await next();
+};
+app.use("/api/drv/*", auth as never, driverOnly as never);
+const DRV_SQL = TRIP_SQL.replace("FROM trips t", ", u.name client_name, u.phone client_phone, u.avatar_v client_avatar_v FROM trips t JOIN users u ON u.id=t.client_id");
+const withPending = (rows: Record<string, number>[]) => rows.map((t) => ({ ...t, pending_cents: t.amount_cents - t.paid_cents }));
+app.get("/api/drv/summary", async (c) => {
+  const u = c.get("user"), month = today().slice(0, 7);
+  const me = await c.env.DB.prepare("SELECT available,commission_pct,driver_vehicle,driver_plate FROM users WHERE id=?").bind(u.id).first<{ available: number; commission_pct: number; driver_vehicle: string | null; driver_plate: string | null }>();
+  const r = await c.env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM trips WHERE driver_id=?1 AND trip_date=?2) today_trips,
+       (SELECT COUNT(*) FROM trips WHERE driver_id=?1 AND trip_date LIKE ?3||'%') month_trips,
+       COALESCE((SELECT SUM(amount_cents) FROM trips WHERE driver_id=?1 AND trip_date LIKE ?3||'%'),0) month_charged_cents,
+       COALESCE((SELECT SUM(amount_cents) FROM payments WHERE received_by=?1 AND settled_at IS NULL),0) cash_cents,
+       (SELECT COUNT(*) FROM payments WHERE received_by=?1 AND settled_at IS NULL) cash_count,
+       (SELECT COUNT(*) FROM trip_requests WHERE status='pending') open_requests`
+  ).bind(u.id, today(), month).first<Record<string, number>>();
+  return c.json({ ...r, ...me, earnings_cents: Math.round(((r!.month_charged_cents || 0) * (me!.commission_pct || 0)) / 100) });
+});
+app.get("/api/drv/trips", async (c) => {
+  const u = c.get("user"), scope = c.req.query("scope");
+  const where = scope === "history" ? "WHERE t.driver_id=? AND (t.status='completada' AND t.trip_date<=?) ORDER BY t.trip_date DESC, t.trip_time DESC LIMIT 200"
+    : "WHERE t.driver_id=? AND (t.status<>'completada' OR t.trip_date>=?) ORDER BY t.status='completada', t.trip_date, t.trip_time LIMIT 50";
+  const r = await c.env.DB.prepare(`${DRV_SQL} ${where}`).bind(u.id, today()).all<Record<string, number>>();
+  return c.json({ items: withPending(r.results) });
+});
+app.post("/api/drv/trips", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const f = tripFields({ ...b, driver_id: c.get("user").id });
+  const id = f && (await createTrip(c, str(b.client_id, 60), f, b.notify !== false));
+  if (!id) return err(c, "Revisa cliente, fecha, lugares e importe");
+  return c.json({ id });
+});
+const STATUS_MSG: Record<string, string> = { en_camino: "Tu conductor va en camino", en_curso: "Carrera en curso", completada: "Carrera finalizada" };
+app.post("/api/drv/trips/:id/status", async (c) => {
+  const u = c.get("user"), b = await c.req.json().catch(() => ({}));
+  const st = str(b.status, 20);
+  if (!TRIP_STATUS.includes(st)) return err(c, "Estado no válido");
+  const t = await c.env.DB.prepare("SELECT * FROM trips WHERE id=? AND driver_id=?").bind(c.req.param("id"), u.id).first<Record<string, string>>();
+  if (!t) return err(c, "Carrera no encontrada", 404);
+  await c.env.DB.prepare("UPDATE trips SET status=?, status_at=? WHERE id=?").bind(st, now(), t.id).run();
+  const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=?").bind(t.client_id).first<Target>();
+  if (cl && STATUS_MSG[st]) {
+    const d = await driverInfo(c.env.DB, u.id);
+    const extra = st === "en_camino" ? ` ${d?.name || ""}${d?.vehicle ? ", " + d.vehicle : ""}${d?.plate ? " (" + d.plate + ")" : ""} va a ${t.pickup}.` : st === "completada" ? ` De ${t.pickup} a ${t.dropoff}. Gracias por viajar.` : ` Rumbo a ${t.dropoff}.`;
+    await notify(c.env, c.executionCtx, cl, STATUS_MSG[st], extra.trim());
+  }
+  return c.json({ ok: true });
+});
+app.delete("/api/drv/trips/:id", async (c) => {
+  const u = c.get("user");
+  const t = await c.env.DB.prepare("SELECT * FROM trips WHERE id=? AND driver_id=? AND status<>'completada'").bind(c.req.param("id"), u.id).first<Record<string, string>>();
+  if (!t) return err(c, "Solo puedes cancelar tus carreras no finalizadas", 409);
+  if (await c.env.DB.prepare("SELECT 1 FROM allocations WHERE trip_id=? LIMIT 1").bind(t.id).first()) return err(c, "Tiene pagos aplicados; pide al administrador que la gestione", 409);
+  await c.env.DB.batch([c.env.DB.prepare("DELETE FROM trips WHERE id=?").bind(t.id), c.env.DB.prepare("UPDATE trip_requests SET status='cancelled' WHERE trip_id=?").bind(t.id)]);
+  const cl = await c.env.DB.prepare("SELECT id,name,email,phone,notify_email,notify_whatsapp FROM users WHERE id=?").bind(t.client_id).first<Target>();
+  if (cl) await notify(c.env, c.executionCtx, cl, "Carrera cancelada", `Se canceló la carrera del ${t.trip_date}${t.trip_time ? " a las " + t.trip_time : ""} de ${t.pickup} a ${t.dropoff}. No se te cobra.`);
+  for (const a of (await admins(c.env.DB)).filter((x) => x.id !== u.id)) await notify(c.env, c.executionCtx, a, "Carrera cancelada por el conductor", `${u.name} canceló la carrera del ${t.trip_date} de ${t.pickup} a ${t.dropoff}.`);
+  return c.json({ ok: true });
+});
+app.get("/api/drv/requests", async (c) => {
+  const r = await c.env.DB.prepare("SELECT r.*, u.name client_name, u.avatar_v client_avatar_v FROM trip_requests r JOIN users u ON u.id=r.client_id WHERE r.status='pending' ORDER BY r.req_date, r.req_time LIMIT 50").all();
+  return c.json({ items: r.results });
+});
+app.post("/api/drv/requests/:id/accept", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const res = await acceptRequest(c, c.req.param("id"), b, c.get("user").id);
+  if (res.status === 200) for (const a of (await admins(c.env.DB)).filter((x) => x.id !== c.get("user").id)) await notify(c.env, c.executionCtx, a, "Solicitud aceptada por conductor", `${c.get("user").name} aceptó una carrera por ${eur(cents(b.amount))}.`);
+  return res;
+});
+app.get("/api/drv/clients", async (c) => {
+  const r = await c.env.DB.prepare(
+    `SELECT u.id,u.name,u.phone,u.avatar_v,
+       COALESCE((SELECT SUM(amount_cents) FROM trips WHERE client_id=u.id),0) - COALESCE((SELECT SUM(amount_cents) FROM payments WHERE client_id=u.id),0) pending_cents
+     FROM users u WHERE u.role='client' AND u.active=1 ORDER BY u.name`).all();
+  return c.json({ items: r.results });
+});
+app.get("/api/drv/clients/:id/pending", async (c) => {
+  return c.json({ items: (await listTrips(c.env.DB, c.req.param("id"), "pending")).reverse() });
+});
+app.post("/api/drv/payments", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  return registerPayment(c, b, c.get("user").id);
+});
+app.get("/api/drv/cash", async (c) => {
+  const r = await c.env.DB.prepare("SELECT p.id,p.pay_date,p.amount_cents,p.method,p.note,u.name client_name FROM payments p JOIN users u ON u.id=p.client_id WHERE p.received_by=? AND p.settled_at IS NULL ORDER BY p.pay_date DESC").bind(c.get("user").id).all();
+  return c.json({ items: r.results });
+});
+app.patch("/api/drv/me", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const u = c.get("user");
+  const cur = await c.env.DB.prepare("SELECT available,driver_vehicle,driver_plate FROM users WHERE id=?").bind(u.id).first<Record<string, unknown>>();
+  await c.env.DB.prepare("UPDATE users SET available=?,driver_vehicle=?,driver_plate=? WHERE id=?").bind(
+    b.available === undefined ? cur!.available : b.available ? 1 : 0,
+    b.vehicle !== undefined ? str(b.vehicle, 80) || null : cur!.driver_vehicle,
+    b.plate !== undefined ? str(b.plate, 15) || null : cur!.driver_plate, u.id).run();
+  return c.json({ ok: true });
+});
+app.post("/api/drv/expenses", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const exp_date = str(b.exp_date, 10) || today(), category = EXP_CATS.includes(str(b.category, 30)) ? str(b.category, 30) : "Otros", amount = cents(b.amount), note = str(b.note, 300) || null;
+  if (!isDate(exp_date) || !(amount > 0)) return err(c, "Revisa fecha e importe");
+  await c.env.DB.prepare("INSERT INTO expenses(id,exp_date,category,amount_cents,note,created_at,driver_id) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(), exp_date, category, amount, note, now(), c.get("user").id).run();
+  return c.json({ ok: true });
+});
+
+// Cliente: carrera activa o próxima con su conductor y estado
+app.get("/api/client/active", async (c) => {
+  const u = c.get("user");
+  const t = await c.env.DB.prepare(`${TRIP_SQL} WHERE t.client_id=? AND t.status<>'completada' ORDER BY CASE t.status WHEN 'en_curso' THEN 0 WHEN 'en_camino' THEN 1 ELSE 2 END, t.trip_date, t.trip_time LIMIT 1`).bind(u.id).first<Record<string, unknown>>();
+  if (!t) return c.json({ trip: null });
+  const d = await driverInfo(c.env.DB, (t.driver_id as string) || null);
+  const av = t.driver_id ? await c.env.DB.prepare("SELECT avatar_v FROM users WHERE id=?").bind(t.driver_id).first<{ avatar_v: number }>() : null;
+  return c.json({ trip: t, driver: d ? { ...d, id: t.driver_id, avatar_v: av?.avatar_v || 0 } : null });
 });
 
 // ---- Admin: lugares frecuentes (autocompletar)

@@ -64,6 +64,7 @@ const P = {
   camera: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
   filter: "M22 3H2l8 9.46V19l4 2v-8.54z",
   sort: "M3 6h18M6 12h12M10 18h4",
+  flag: "M4 22V4M4 4h13l-2 4 2 4H4",
   alert: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
 };
 const ic = (n, extra = "") => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" ${extra}><path d="${P[n]}"/></svg>`;
@@ -126,11 +127,14 @@ async function render(fromLive) {
   if (!S.me) return loginView();
   document.body.classList.remove("auth");
   const admin = S.me.role === "admin";
+  const driver = S.me.role === "driver";
   const tabs = admin
     ? [["inicio", "home", "Inicio"], ["clientes", "users", "Clientes"], ["nuevo", "plus", ""], ["carreras", "car", "Carreras"], ["gastos", "receipt", "Gastos"]]
-    : [["inicio", "home", "Inicio"], ["carreras", "car", "Carreras"], ["pedir", "plus", ""], ["pagos", "wallet", "Pagos"], ["avisos", "bell", "Avisos"]];
+    : driver
+      ? [["inicio", "home", "Hoy"], ["solicitudes", "inbox", "Solicitudes"], ["nuevo", "plus", ""], ["carreras", "car", "Historial"], ["avisos", "bell", "Avisos"]]
+      : [["inicio", "home", "Inicio"], ["carreras", "car", "Carreras"], ["pedir", "plus", ""], ["pagos", "wallet", "Pagos"], ["avisos", "bell", "Avisos"]];
   $app.innerHTML = `<header class="top"><div class="logo">${ic("car")}</div>
-    <div class="t"><b>${admin ? "Panel de carreras" : "Hola, " + esc(S.me.name.split(" ")[0])}</b><span><i class="live"></i>${admin ? "Administrador · en vivo" : "En vivo"}</span></div>
+    <div class="t"><b>${admin ? "Panel de carreras" : "Hola, " + esc(S.me.name.split(" ")[0])}</b><span><i class="live"></i>${admin ? "Administrador · en vivo" : driver ? "Conductor · en vivo" : "En vivo"}</span></div>
     ${admin ? `<button class="iconbtn" id="bell" aria-label="Avisos">${ic("bell")}${S.unread ? `<span class="dot">${S.unread}</span>` : ""}</button>` : ""}
     <button class="me-btn" id="menu" aria-label="Mi perfil">${avatar(S.me.name, "sm", S.me.id, S.me.avatar_v)}</button></header>
     <main id="view">${skeleton()}</main>
@@ -144,6 +148,7 @@ async function render(fromLive) {
   try {
     const views = admin
       ? { inicio: adminInicio, clientes: adminClientes, carreras: adminCarreras, gastos: adminGastos, avisos: avisosView, perfil: perfilView }
+      : driver ? { inicio: drvInicio, solicitudes: drvSolicitudes, carreras: drvHistorial, avisos: avisosView, perfil: perfilView }
       : { inicio: clienteInicio, carreras: clienteCarreras, pedir: clientePedir, pagos: clientePagos, avisos: avisosView, perfil: perfilView };
     if (admin && S.clientId) await clienteDetalle(v);
     else await (views[S.tab] || views.inicio)(v);
@@ -218,13 +223,13 @@ function resizeImage(file, size = 320) {
   });
 }
 async function perfilView(v) {
-  const admin = S.me.role === "admin";
-  const [{ profile: p }, st, biz] = await Promise.all([api("/profile"), admin ? api("/settings") : null, admin ? api("/driver") : null]);
+  const admin = S.me.role === "admin", driver = S.me.role === "driver";
+  const [{ profile: p }, st, biz, dsum] = await Promise.all([api("/profile"), admin ? api("/settings") : null, admin ? api("/driver") : null, driver ? api("/drv/summary") : null]);
   const b = biz?.business || {};
   v.innerHTML = `<div class="hero prof"><div class="hid">
       <label class="avedit" title="Cambiar foto">${avatar(p.name, "xl", p.id, p.avatar_v)}<span class="cam">${ic("camera")}</span><input type="file" id="foto" accept="image/*" hidden></label>
       <div style="flex:1;min-width:0"><b style="font-size:1.2rem;display:block">${esc(p.name)}</b><span style="opacity:.75;font-size:.85rem">${esc(p.email)}</span>
-      <div style="margin-top:6px"><span class="chip ${admin ? "" : "ok"}" style="${admin ? "background:var(--acc);color:var(--acc-ink)" : ""}">${admin ? "Administrador" : "Cliente"}</span></div></div></div>
+      <div style="margin-top:6px"><span class="chip ${admin ? "" : "ok"}" style="${admin ? "background:var(--acc);color:var(--acc-ink)" : ""}">${admin ? "Administrador" : driver ? "Conductor" : "Cliente"}</span></div></div></div>
       <div class="acts"><button class="glass sm" id="fotob">${ic("camera")}${p.avatar_v ? "Cambiar foto" : "Subir foto"}</button>${p.avatar_v ? `<button class="glass sm" id="fotox">${ic("trash")}Quitar foto</button>` : ""}</div></div>
 
     <div class="sec"><h2>Datos personales</h2></div>
@@ -232,7 +237,7 @@ async function perfilView(v) {
       <label class="f">Correo (tu usuario)</label><input name="email" type="email" value="${esc(p.email)}" required>
       <div id="emailpw" hidden><label class="f">Contraseña actual (para cambiar el correo)</label><input name="current" type="password" autocomplete="current-password"></div>
       <label class="f">Teléfono con prefijo</label><input name="phone" value="${esc(p.phone || "")}" inputmode="tel" placeholder="34600111222">
-      ${admin ? "" : `<label class="check"><input type="checkbox" name="notify_email" ${p.notify_email ? "checked" : ""}>Recibir avisos por correo</label>
+      ${admin || driver ? "" : `<label class="check"><input type="checkbox" name="notify_email" ${p.notify_email ? "checked" : ""}>Recibir avisos por correo</label>
       <label class="check"><input type="checkbox" name="notify_whatsapp" ${p.notify_whatsapp ? "checked" : ""}>Recibir avisos por WhatsApp</label>`}
       <button class="block" style="margin-top:14px">${ic("check")}Guardar datos</button></form>
 
@@ -256,12 +261,15 @@ async function perfilView(v) {
     <div class="card" id="bk"><p class="mut" style="margin:0 0 10px">Guarda las 8 últimas copias. Descarga una de vez en cuando y guárdala fuera (Drive, correo): es tu copia externa.</p>
       <div class="two"><a class="btn acc" href="/api/admin/backups/now" download>${ic("download")}Descargar copia ahora</a><button class="ghost" id="bknew">${ic("check")}Crear copia</button></div>
       <div id="bklist" style="margin-top:8px"></div></div>` : ""}
+    ${driver ? `<div class="sec"><h2>Mi vehículo</h2><span class="mut">Lo ve el cliente</span></div>
+    <form class="card" id="veh"><div class="two"><div><label class="f">Vehículo</label><input name="vehicle" value="${esc(dsum?.driver_vehicle || "")}" placeholder="Ej.: Seat León negro"></div><div><label class="f">Matrícula</label><input name="plate" value="${esc(dsum?.driver_plate || "")}" placeholder="1234 ABC"></div></div>
+      <button class="ghost block" style="margin-top:12px">${ic("check")}Guardar vehículo</button></form>` : ""}
     <div class="sec"><h2>Seguridad</h2></div>
     <form class="card" id="pw"><label class="f">Contraseña actual</label><input name="current" type="password" autocomplete="current-password" required>
       <label class="f">Nueva contraseña (mínimo 10 caracteres)</label><input name="next" type="password" minlength="10" autocomplete="new-password" required>
       <button class="ghost block" style="margin-top:14px">${ic("lock")}Cambiar contraseña</button></form>
 
-    ${admin ? "" : `<div class="sec"><h2>Tus datos</h2></div>
+    ${admin || driver ? "" : `<div class="sec"><h2>Tus datos</h2></div>
     <div class="card"><p class="mut" style="margin:0 0 10px">Puedes descargar todo lo que guardo de ti o pedir que elimine tu cuenta.</p>
       <div class="two"><a class="btn ghost" href="/api/client/export" download>${ic("download")}Descargar mis datos</a><button class="danger" id="baja">${ic("trash")}Pedir la baja</button></div></div>`}
     <div class="mut" style="text-align:center;margin:16px 0 6px">Cuenta creada el ${fdate(String(p.created_at).slice(0, 10))}</div>
@@ -279,10 +287,11 @@ async function perfilView(v) {
   v.querySelector("#datos").onsubmit = guard(async (e) => {
     e.preventDefault();
     const b = formData(e.target);
-    if (!admin) { b.notify_email = !!b.notify_email; b.notify_whatsapp = !!b.notify_whatsapp; }
+    if (!admin && !driver) { b.notify_email = !!b.notify_email; b.notify_whatsapp = !!b.notify_whatsapp; }
     await api("/profile", "PATCH", b);
     S.me.name = b.name; S.me.email = b.email.toLowerCase(); toast("Datos guardados"); render();
   });
+  v.querySelector("#veh")?.addEventListener("submit", guard(async (e) => { e.preventDefault(); await api("/drv/me", "PATCH", formData(e.target)); toast("Vehículo guardado"); }));
   v.querySelector("#biz")?.addEventListener("submit", guard(async (e) => { e.preventDefault(); await api("/admin/business", "PUT", formData(e.target)); toast("Datos del negocio guardados"); }));
   v.querySelector("#tar")?.addEventListener("submit", guard(async (e) => { e.preventDefault(); const b = formData(e.target); b.show_estimate = !!b.show_estimate; S.settings = await api("/admin/settings", "PUT", b); toast("Tarifa guardada"); }));
   v.querySelector("#pw").onsubmit = guard(async (e) => { e.preventDefault(); await api("/password", "POST", formData(e.target)); e.target.reset(); toast("Contraseña actualizada"); });
@@ -310,11 +319,14 @@ function statusChip(t) {
   if (t.paid_cents > 0) return `<span class="chip warn">Parcial</span>`;
   return `<span class="chip bad">Pendiente</span>`;
 }
+const SVC = { programada: ["info", "calendar", "Programada"], en_camino: ["warn", "nav", "En camino"], en_curso: ["acc", "car", "En curso"] };
+const svcChip = (t) => (t.status && SVC[t.status] ? `<span class="chip ${SVC[t.status][0]}">${ic(SVC[t.status][1])}${SVC[t.status][2]}</span>` : "");
 function tripCard(t, opts = {}) {
   const pct = Math.round((t.paid_cents / t.amount_cents) * 100);
   return `<div class="trip">
     <div class="hd"><span class="when">${fdateS(t.trip_date)}</span>${t.trip_time ? `<span class="chip n">${ic("clock")}${esc(t.trip_time)}</span>` : ""}
-      ${opts.client ? `<span class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">· ${esc(opts.client)}</span>` : ""}<span class="grow"></span>${statusChip(t)}</div>
+      ${opts.client ? `<span class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">· ${esc(opts.client)}</span>` : ""}<span class="grow"></span>${svcChip(t)}${statusChip(t)}</div>
+    ${opts.admin && t.driver_name ? `<div class="mut drvline">${ic("user")} ${esc(t.driver_name)}</div>` : ""}
     <div class="route"><div class="rail"><i></i><s></s><u></u></div>
       <div class="pl"><small>Recogida</small>${esc(t.pickup)}</div>
       <div class="price"><div class="amt">${eur(t.amount_cents)}</div>${t.pending_cents > 0 && t.paid_cents > 0 ? `<div class="mut">Debe ${eur(t.pending_cents)}</div>` : ""}</div>
@@ -378,13 +390,25 @@ function driverCard(dr, opts = {}) {
 function bindCopy(v) {
   v.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast("Copiado"); } catch { toast(b.dataset.copy); } }));
 }
+function activeTripCard(a) {
+  if (!a || !a.trip) return "";
+  const t = a.trip, d = a.driver, steps = ["programada", "en_camino", "en_curso", "completada"], i = steps.indexOf(t.status);
+  const ph = d ? String(d.phone || "").replace(/\D/g, "") : "";
+  const title = { programada: "Tu próxima carrera", en_camino: "Tu conductor va en camino", en_curso: "Vas en camino a tu destino" }[t.status] || "Tu carrera";
+  return `<div class="card live-trip ${t.status}"><div class="row"><div class="grow"><span class="mut">${fdateS(t.trip_date)}${t.trip_time ? " · " + esc(t.trip_time) : ""}</span><b style="display:block;font-size:1.08rem">${title}</b></div>${svcChip(t)}</div>
+    <div class="steps">${["Confirmada", "En camino", "Recogido", "Finalizada"].map((l, k) => `<div class="${k <= i ? "on" : ""}"><i></i><span>${l}</span></div>`).join("")}</div>
+    <div class="route" style="margin-top:6px"><div class="rail"><i></i><s></s><u></u></div><div class="pl"><small>Recogida</small>${esc(t.pickup)}</div><div class="price"><div class="amt">${eur(t.amount_cents)}</div></div><div class="pl"><small>Destino</small>${esc(t.dropoff)}</div></div>
+    ${d ? `<div class="row drvrow">${avatar(d.name, "", d.id, d.avatar_v)}<div class="grow"><b>${esc(d.name)}</b><div class="mut">${esc(d.vehicle || "")}${d.plate ? ` · <b class="plate">${esc(d.plate)}</b>` : ""}</div></div>${ph ? `<a class="btn ghost sm" href="tel:+${ph}" aria-label="Llamar">${ic("phone")}</a>` : ""}</div>` : `<div class="mut" style="margin-top:10px">Aún sin conductor asignado.</div>`}
+  </div>`;
+}
 async function clienteInicio(v) {
-  const [s, t, rq, dr] = await Promise.all([api("/client/summary"), api("/client/trips?status=pending"), api("/client/requests"), api("/driver").catch(() => null)]);
+  const [s, t, rq, dr, act] = await Promise.all([api("/client/summary"), api("/client/trips?status=pending"), api("/client/requests"), api("/driver").catch(() => null), api("/client/active").catch(() => null)]);
   const pendReq = rq.items.filter((r) => r.status === "pending");
   v.innerHTML = `<div class="hero"><div class="lbl">${ic("wallet")}Saldo pendiente</div><div class="big">${bigEur(s.pending_cents)}</div>
     <div class="sub">${s.pending_cents > 0 ? plural(t.items.length, "carrera por pagar", "carreras por pagar") : "Estás al día. Gracias."}</div>
     <div class="row"><div><span>Total carreras</span><b>${eur(s.charged_cents)}</b></div><div><span>Pagado</span><b>${eur(s.paid_cents)}</b></div><div><span>Pendiente</span><b>${eur(s.pending_cents)}</b></div></div>
     <div class="acts"><button class="acc sm" id="pedir">${ic("plus")}Pedir carrera</button><button class="glass sm" id="pdf">${ic("download")}Estado de cuenta</button></div></div>
+    ${activeTripCard(act)}
     <div class="sec"><h2>Tu resumen</h2><span class="mut" id="livebar"></span></div>
     <div class="card">
       <div class="row" style="justify-content:space-between"><span class="mut">Pagado del total</span><b>${s.charged_cents ? Math.round((s.paid_cents / s.charged_cents) * 100) : 100}%</b></div>
@@ -517,15 +541,17 @@ async function adminInicio(v) {
   load();
 }
 async function acceptRequest(r) {
-  const st = await settings();
+  const drv = S.me.role === "driver";
+  const [st, staff] = await Promise.all([settings(), drv ? { items: [] } : api("/admin/staff")]);
   const km = hasC(r.pickup_lat, r.pickup_lng) && hasC(r.dropoff_lat, r.dropoff_lng) ? kmBetween({ lat: r.pickup_lat, lng: r.pickup_lng }, { lat: r.dropoff_lat, lng: r.dropoff_lng }) * (st.road_factor || 1.3) : null;
   const sug = km !== null ? estimate(st, km) : null;
   modal(`<h2>Aceptar carrera</h2><p class="mut">${esc(r.client_name)} · ${fdateS(r.req_date)}${r.req_time ? " · " + esc(r.req_time) : ""}<br>${esc(r.pickup)} → ${esc(r.dropoff)}</p>
     ${km !== null ? `<div class="dist">${ic("map")}<span>≈ <b>${km.toFixed(1).replace(".", ",")} km</b> por carretera (estimado)${sug !== null ? ` · Tarifa sugerida <b>${eur(sug * 100)}</b>` : ` · Configura tu tarifa en «Mi cuenta» para ver un precio sugerido`}</span></div>` : ""}
     <form id="f"><label class="f">Importe (€)</label><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${sug ?? ""}" required>
+    ${drv ? "" : `<label class="f">¿Quién la hace?</label><select name="driver_id">${staff.items.map((d) => `<option value="${d.id}" ${!d.staff ? "selected" : ""}>${esc(d.staff ? d.name : d.name + " (yo)")}${d.staff && !d.available ? " · no disponible" : ""}</option>`).join("")}<option value="">Sin asignar</option></select>`}
     <label class="f">Mensaje para el cliente (opcional)</label><input name="note" placeholder="Ej.: paso 10 minutos antes">
-    <button class="ok block" style="margin-top:16px">${ic("check")}Confirmar y registrar carrera</button></form>`, (m) => {
-    m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api(`/admin/requests/${r.id}/accept`, "POST", formData(e.target)); m.remove(); toast("Carrera confirmada"); render(); });
+    <button class="ok block" style="margin-top:16px">${ic("check")}${drv ? "Aceptar: la hago yo" : "Confirmar y registrar carrera"}</button></form>`, (m) => {
+    m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api(drv ? `/drv/requests/${r.id}/accept` : `/admin/requests/${r.id}/accept`, "POST", formData(e.target)); m.remove(); toast("Carrera confirmada"); render(); });
   });
 }
 function rejectRequest(id) {
@@ -534,8 +560,10 @@ function rejectRequest(id) {
     m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api(`/admin/requests/${id}/reject`, "POST", formData(e.target)); m.remove(); toast("Solicitud rechazada"); render(); });
   });
 }
-let cFilter = "all", cSort = "debt";
+let cFilter = "all", cSort = "debt", cSeg = "clients";
+const peopleSeg = (v) => v.appendChild(seg([["clients", "Clientes"], ["drivers", "Conductores"]], cSeg, (x) => { cSeg = x; render(); }));
 async function adminClientes(v) {
+  if (cSeg === "drivers") return adminConductores(v);
   const r = await api("/admin/clients");
   const debt = r.items.reduce((a, c) => a + Math.max(0, c.pending_cents), 0);
   v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Clientes</h2><span class="mut">${plural(r.items.length, "cliente", "clientes")} · ${eur(debt)} por cobrar</span></div>
@@ -548,6 +576,7 @@ async function adminClientes(v) {
     <button class="acc block" id="nc" style="margin-top:6px">${ic("plus")}Nuevo cliente</button>`;
   v.querySelectorAll("[data-c]").forEach((el) => (el.onclick = () => go("clientes", el.dataset.c)));
   v.querySelector("#nc").onclick = clientForm;
+  const sw = document.createElement("div"); v.prepend(sw); peopleSeg(sw);
   v.querySelectorAll("#cf [data-f]").forEach((b) => (b.onclick = () => { cFilter = b.dataset.f; render(); }));
   v.querySelector("#cs").onchange = (e) => { cSort = e.target.value; render(); };
   v.querySelector("#q").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); v.querySelectorAll("[data-q]").forEach((el) => (el.style.display = el.dataset.q.includes(q) ? "" : "none")); };
@@ -657,6 +686,145 @@ async function adminGastos(v) {
   v.querySelector("#gm").onchange = (e) => { S.gMonth = e.target.value; render(); };
   v.querySelector("#ng").onclick = () => expenseForm(g.categories);
   v.querySelectorAll("[data-dg]").forEach((b) => (b.onclick = guard(async () => { if (confirm("¿Borrar este gasto?")) { await api("/admin/expenses/" + b.dataset.dg, "DELETE"); toast("Gasto borrado"); render(); } })));
+}
+
+// ---------- Admin: conductores
+async function adminConductores(v) {
+  const r = await api("/admin/drivers");
+  const cash = r.items.reduce((a, d) => a + d.cash_cents, 0);
+  v.innerHTML = "";
+  peopleSeg(v);
+  const box = document.createElement("div");
+  box.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Conductores</h2><span class="mut">${plural(r.items.length, "conductor", "conductores")}${cash ? ` · ${eur(cash)} por liquidar` : ""}</span></div>
+    <div class="card flush">${r.items.map((d) => `<div class="li" data-d="${d.id}">${avatar(d.name, "", d.id, d.avatar_v)}
+      <div class="grow"><div class="name">${esc(d.name)} ${!d.active ? `<span class="chip n">Inactivo</span>` : !d.pass_set ? `<span class="chip info">Sin activar</span>` : d.available ? `<span class="chip ok">Disponible</span>` : `<span class="chip n">No disponible</span>`}${d.active_trips ? ` <span class="chip warn">${ic("car")}En servicio</span>` : ""}</div>
+      <div class="mut">${esc([d.driver_vehicle, d.driver_plate].filter(Boolean).join(" · ") || d.phone || d.email)}</div>
+      <div class="mut">${plural(d.month_trips, "carrera", "carreras")} este mes · ${eur(d.month_charged_cents)}${d.commission_pct ? ` · comisión ${d.commission_pct}%` : ""}</div></div>
+      <div style="text-align:right"><div class="mut" style="font-size:.74rem">Caja</div><span class="amt ${d.cash_cents ? "warn" : "ok"}">${eur(d.cash_cents)}</span></div><span class="chev">${ic("chev")}</span></div>`).join("") || empty("car", "Aún no tienes conductores", "Crea uno para darle acceso a su propia app de conductor.")}</div>
+    <button class="acc block" id="nd" style="margin-top:6px">${ic("plus")}Nuevo conductor</button>
+    <p class="mut" style="margin-top:10px">El conductor ve solo sus carreras, las solicitudes abiertas y su caja. No ve tus finanzas, tus gastos ni la configuración.</p>`;
+  v.appendChild(box);
+  box.querySelector("#nd").onclick = driverForm;
+  box.querySelectorAll("[data-d]").forEach((el) => (el.onclick = () => driverEdit(r.items.find((d) => d.id === el.dataset.d))));
+}
+function driverForm() {
+  modal(`<h2>Nuevo conductor</h2><p class="mut" style="margin:0">Te doy un enlace para que elija su contraseña y entre en su app de conductor.</p><form id="f">
+    <label class="f">Nombre</label><input name="name" required>
+    <label class="f">Correo (será su usuario)</label><input name="email" type="email" inputmode="email" required>
+    <label class="f">Teléfono con prefijo</label><input name="phone" inputmode="tel" placeholder="34600111222">
+    <div class="two"><div><label class="f">Vehículo</label><input name="vehicle" placeholder="Ej.: Seat León negro"></div><div><label class="f">Matrícula</label><input name="plate" placeholder="1234 ABC"></div></div>
+    <label class="f">Comisión del conductor (%)</label><input name="commission_pct" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="0 = no mostrar ganancias">
+    <button class="acc block" style="margin-top:14px">${ic("key")}Crear y obtener enlace</button></form>`, (m) => {
+    m.querySelector("#f").onsubmit = guard(async (e) => {
+      e.preventDefault();
+      const b = formData(e.target);
+      const r = await api("/admin/drivers", "POST", b);
+      m.remove(); shareAccess({ id: r.id, name: b.name, email: b.email, phone: b.phone }, r, "driver");
+    });
+  });
+}
+function driverEdit(d) {
+  modal(`<div class="row" style="margin-bottom:6px">${avatar(d.name, "lg", d.id, d.avatar_v)}<div class="grow"><h2>${esc(d.name)}</h2><div class="mut">${esc(d.email)}</div></div></div>
+    <div class="paybox" style="background:var(--warn-bg)"><b>${ic("wallet")} Caja por liquidar: ${eur(d.cash_cents)}</b><div class="mut">${plural(d.cash_count, "cobro en su poder", "cobros en su poder")}</div><div id="cashl"></div>
+      ${d.cash_cents ? `<button class="ok block" id="settle" style="margin-top:10px">${ic("check")}Marcar como entregado (${eur(d.cash_cents)})</button>` : ""}</div>
+    <form id="f"><label class="f">Nombre</label><input name="name" value="${esc(d.name)}" required>
+    <label class="f">Teléfono</label><input name="phone" value="${esc(d.phone || "")}" inputmode="tel">
+    <div class="two"><div><label class="f">Vehículo</label><input name="vehicle" value="${esc(d.driver_vehicle || "")}"></div><div><label class="f">Matrícula</label><input name="plate" value="${esc(d.driver_plate || "")}"></div></div>
+    <label class="f">Comisión (%)</label><input name="commission_pct" type="number" min="0" max="100" step="1" value="${d.commission_pct || 0}">
+    <label class="check"><input type="checkbox" name="active" ${d.active ? "checked" : ""}>Cuenta activa</label>
+    <div class="two" style="margin-top:12px"><button class="ghost" type="button" id="acc">${ic("key")}Enlace de acceso</button><button>${ic("check")}Guardar</button></div></form>`, async (m) => {
+    if (d.cash_count) {
+      const c = await api(`/admin/drivers/${d.id}/cash`);
+      m.querySelector("#cashl").innerHTML = c.items.map((p) => `<div class="payrow"><span><small>${fdate(p.pay_date)} · ${esc(p.method)}</small>${esc(p.client_name)}</span><b>${eur(p.amount_cents)}</b></div>`).join("");
+    }
+    m.querySelector("#settle")?.addEventListener("click", guard(async () => {
+      if (!confirm(`¿Confirmas que ${d.name} te entregó ${eur(d.cash_cents)}?`)) return;
+      await api(`/admin/drivers/${d.id}/settle`, "POST", {}); m.remove(); toast("Caja liquidada"); render();
+    }));
+    m.querySelector("#acc").onclick = guard(async () => { const r = await api(`/admin/drivers/${d.id}/invite`, "POST", {}); m.remove(); shareAccess({ id: d.id, name: d.name, email: d.email, phone: d.phone }, r, "driver"); });
+    m.querySelector("#f").onsubmit = guard(async (e) => {
+      e.preventDefault();
+      const b = formData(e.target); b.active = !!b.active;
+      await api(`/admin/drivers/${d.id}`, "PATCH", b); m.remove(); toast("Conductor actualizado"); render();
+    });
+  });
+}
+
+// ---------- App del conductor
+const NEXT = { programada: ["en_camino", "Voy en camino", "nav"], en_camino: ["en_curso", "Cliente recogido", "check"], en_curso: ["completada", "Finalizar carrera", "flag"] };
+function drvTripCard(t, main) {
+  const ph = String(t.client_phone || "").replace(/\D/g, "");
+  const nx = NEXT[t.status];
+  return `<div class="card ${main ? "drvmain" : ""}">
+    <div class="row">${avatar(t.client_name, "", t.client_id, t.client_avatar_v)}<div class="grow"><b>${esc(t.client_name)}</b><div class="mut">${fdateS(t.trip_date)}${t.trip_time ? " · " + esc(t.trip_time) : ""}</div></div>${svcChip(t)}</div>
+    <div class="route" style="margin-top:10px"><div class="rail"><i></i><s></s><u></u></div><div class="pl"><small>Recogida</small>${esc(t.pickup)}</div>
+      <div class="price"><div class="amt">${eur(t.amount_cents)}</div>${t.pending_cents > 0 ? `<div class="mut">${t.paid_cents ? "Debe " + eur(t.pending_cents) : "Fiada"}</div>` : `<span class="chip ok">Pagada</span>`}</div>
+      <div class="pl"><small>Destino</small>${esc(t.dropoff)}</div></div>
+    ${t.notes ? `<div class="mut" style="margin-top:6px">“${esc(t.notes)}”</div>` : ""}
+    ${main ? `<div class="minimap" data-map="${t.id}"></div>` : ""}
+    <div class="ft" style="margin-top:10px">${navButtons(t)}${ph ? `<a class="btn ghost sm" href="tel:+${ph}">${ic("phone")}Llamar</a><a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/${ph}">${ic("chat")}WhatsApp</a>` : ""}</div>
+    ${nx ? `<button class="${t.status === "en_curso" ? "ok" : "acc"} block" style="margin-top:12px" data-st="${t.id}" data-to="${nx[0]}">${ic(nx[2])}${nx[1]}</button>` : ""}
+    ${t.status === "completada" && t.pending_cents > 0 ? `<button class="ok block" style="margin-top:10px" data-cobrar="${t.id}">${ic("euro")}Cobrar ${eur(t.pending_cents)}</button>` : ""}
+    ${t.status !== "completada" && !t.paid_cents ? `<button class="ghost sm" style="margin-top:8px" data-cancel="${t.id}">${ic("x")}Cancelar carrera</button>` : ""}
+  </div>`;
+}
+function bindDrvTrips(v, trips) {
+  v.querySelectorAll("[data-st]").forEach((b) => (b.onclick = guard(async () => {
+    b.disabled = true;
+    await api(`/drv/trips/${b.dataset.st}/status`, "POST", { status: b.dataset.to });
+    toast(b.dataset.to === "completada" ? "Carrera finalizada" : "Estado actualizado: el cliente ya lo ve"); render();
+  })));
+  v.querySelectorAll("[data-cancel]").forEach((b) => (b.onclick = guard(async () => {
+    if (!confirm("¿Cancelar esta carrera? Se avisa al cliente y al administrador.")) return;
+    await api("/drv/trips/" + b.dataset.cancel, "DELETE"); toast("Carrera cancelada"); render();
+  })));
+  v.querySelectorAll("[data-cobrar]").forEach((b) => (b.onclick = guard(async () => {
+    const t = trips.find((x) => x.id === b.dataset.cobrar);
+    const pend = (await api(`/drv/clients/${t.client_id}/pending`)).items;
+    const total = pend.reduce((a, x) => a + x.pending_cents, 0);
+    payForm(t.client_id, pend, total);
+  })));
+  v.querySelectorAll(".minimap[data-map]").forEach((el) => routeMap(el, trips.find((t) => t.id === el.dataset.map)));
+}
+async function drvInicio(v) {
+  const [s, t] = await Promise.all([api("/drv/summary"), api("/drv/trips")]);
+  const active = t.items.filter((x) => x.status !== "completada" || x.pending_cents > 0);
+  const main = active.find((x) => x.status === "en_curso" || x.status === "en_camino") || active[0];
+  v.innerHTML = `<div class="hero"><div class="hid" style="justify-content:space-between">
+      <div class="lbl">${ic("car")}${esc([s.driver_vehicle, s.driver_plate].filter(Boolean).join(" · ") || "Tu jornada")}</div>
+      <label class="switch"><input type="checkbox" id="avail" ${s.available ? "checked" : ""}><span></span><b>${s.available ? "Disponible" : "No disponible"}</b></label></div>
+    <div class="big">${s.today_trips}<small> ${s.today_trips === 1 ? "carrera hoy" : "carreras hoy"}</small></div>
+    <div class="row"><div><span>Caja por entregar</span><b>${eur(s.cash_cents)}</b></div><div><span>Este mes</span><b>${plural(s.month_trips, "carrera", "carreras")}</b></div><div><span>${s.commission_pct ? "Tus ganancias" : "Facturado mes"}</span><b>${eur(s.commission_pct ? s.earnings_cents : s.month_charged_cents)}</b></div></div></div>
+    ${s.open_requests ? `<button class="card req block-card" id="goreq">${ic("inbox")}<span><b>${plural(s.open_requests, "solicitud abierta", "solicitudes abiertas")}</b><small>Tócalas para aceptar una carrera</small></span>${ic("chev")}</button>` : ""}
+    <div class="sec"><h2>${main && (main.status === "en_camino" || main.status === "en_curso") ? "Carrera en servicio" : "Próxima carrera"}</h2></div>
+    ${main ? drvTripCard(main, true) : `<div class="card">${empty("car", "Nada pendiente", "Cuando aceptes o te asignen una carrera aparecerá aquí.")}</div>`}
+    ${active.length > 1 ? `<div class="sec"><h2>Después</h2></div>${active.filter((x) => x !== main).map((x) => drvTripCard(x, false)).join("")}` : ""}
+    ${s.cash_cents ? `<div class="sec"><h2>Mi caja</h2><span class="mut">Pendiente de entregar</span></div><div class="card flush" id="cash"></div>` : ""}`;
+  v.querySelector("#avail").onchange = guard(async (e) => { await api("/drv/me", "PATCH", { available: e.target.checked }); toast(e.target.checked ? "Ahora estás disponible" : "Ya no recibirás avisos de solicitudes"); render(); });
+  v.querySelector("#goreq")?.addEventListener("click", () => go("solicitudes"));
+  bindDrvTrips(v, t.items);
+  if (s.cash_cents) {
+    const c = await api("/drv/cash");
+    v.querySelector("#cash").innerHTML = c.items.map((p) => `<div class="li" style="cursor:default"><div class="av" style="background:var(--warn-bg);color:var(--warn)">${ic("euro")}</div><div class="grow"><div class="name">${esc(p.client_name)}</div><div class="mut">${fdate(p.pay_date)} · ${esc(p.method)}</div></div><span class="amt">${eur(p.amount_cents)}</span></div>`).join("");
+  }
+}
+async function drvSolicitudes(v) {
+  const r = await api("/drv/requests");
+  v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Solicitudes abiertas</h2><span class="mut">${plural(r.items.length, "solicitud", "solicitudes")}</span></div>
+    ${r.items.map((x) => `<div class="card req"><div class="row">${avatar(x.client_name, "", x.client_id, x.client_avatar_v)}<div class="grow"><b>${esc(x.client_name)}</b><div class="mut">${fdateS(x.req_date)}${x.req_time ? " · " + esc(x.req_time) : ""}</div></div>${reqChip(x.status)}</div>
+      <div class="route" style="margin-top:10px"><div class="rail"><i></i><s></s><u></u></div><div class="pl"><small>Recogida</small>${esc(x.pickup)}</div><div></div><div class="pl"><small>Destino</small>${esc(x.dropoff)}</div></div>
+      ${x.note ? `<div class="mut" style="margin-top:8px">“${esc(x.note)}”</div>` : ""}
+      <div class="minimap" data-map="${x.id}"></div>
+      <div class="ft" style="margin-top:10px">${navButtons(x)}</div>
+      <button class="ok block" style="margin-top:12px" data-acc="${x.id}">${ic("check")}Aceptar esta carrera</button></div>`).join("") || `<div class="card">${empty("inbox", "No hay solicitudes abiertas", "Cuando un cliente pida una carrera te llega un aviso.")}</div>`}`;
+  v.querySelectorAll("[data-acc]").forEach((b) => (b.onclick = () => acceptRequest(r.items.find((x) => x.id === b.dataset.acc))));
+  v.querySelectorAll(".minimap[data-map]").forEach((el) => routeMap(el, r.items.find((x) => x.id === el.dataset.map)));
+}
+async function drvHistorial(v) {
+  const r = await api("/drv/trips?scope=history");
+  const tot = r.items.reduce((a, x) => a + x.amount_cents, 0);
+  v.innerHTML = `<div class="sec" style="margin-top:8px"><h2>Mis carreras hechas</h2><span class="mut">${plural(r.items.length, "carrera", "carreras")} · ${eur(tot)}</span></div>
+    <div class="card">${r.items.map((x) => tripCard(x, { client: x.client_name })).join("") || empty("car", "Aún no hay carreras finalizadas")}</div>`;
 }
 
 // ---------- Estado de cuenta imprimible
@@ -857,16 +1025,32 @@ async function routeMap(el, x) {
 
 // ---------- Formularios admin
 function quickAdd() {
+  if (S.me.role === "driver") return modal(`<h2>¿Qué quieres registrar?</h2><div class="menu">
+    <button data-k="trip"><span class="ic">${ic("car")}</span><span>Carrera<small>Una carrera que hiciste o vas a hacer</small></span></button>
+    <button data-k="pay"><span class="ic">${ic("euro")}</span><span>Cobro<small>Dinero que te dio un cliente</small></span></button>
+    <button data-k="exp"><span class="ic">${ic("fuel")}</span><span>Gasto<small>Combustible, peajes, parking…</small></span></button></div>`, (m) => {
+    m.querySelectorAll("[data-k]").forEach((b) => (b.onclick = guard(async () => {
+      m.remove();
+      const k = b.dataset.k;
+      if (k === "trip") return tripForm();
+      if (k === "exp") return expenseForm(["Combustible", "Peajes", "Parking", "Lavado", "Mantenimiento", "Otros"]);
+      const cl = (await api("/drv/clients")).items.filter((c) => c.pending_cents > 0);
+      if (!cl.length) return toast("Nadie tiene saldo pendiente");
+      payForm(null, [], 0, cl);
+    })));
+  });
   modal(`<h2>¿Qué quieres registrar?</h2><div class="menu">
     <button data-k="trip"><span class="ic">${ic("car")}</span><span>Carrera<small>Un viaje fiado a un cliente</small></span></button>
     <button data-k="pay"><span class="ic">${ic("euro")}</span><span>Pago<small>Lo que te abonó un cliente</small></span></button>
     <button data-k="exp"><span class="ic">${ic("fuel")}</span><span>Gasto<small>Combustible, taller, peajes…</small></span></button>
-    <button data-k="cli"><span class="ic">${ic("user")}</span><span>Cliente<small>Crear una cuenta nueva</small></span></button></div>`, (m) => {
+    <button data-k="cli"><span class="ic">${ic("user")}</span><span>Cliente<small>Crear una cuenta nueva</small></span></button>
+    <button data-k="drv"><span class="ic">${ic("car")}</span><span>Conductor<small>Dar acceso a quien hace carreras</small></span></button></div>`, (m) => {
     m.querySelectorAll("[data-k]").forEach((b) => (b.onclick = guard(async () => {
       m.remove();
       const k = b.dataset.k;
       if (k === "trip") return tripForm();
       if (k === "cli") return clientForm();
+      if (k === "drv") return driverForm();
       if (k === "exp") return expenseForm((await api("/admin/expenses")).categories);
       const cl = (await api("/admin/clients")).items.filter((c) => c.pending_cents > 0);
       if (!cl.length) return toast("Nadie tiene saldo pendiente");
@@ -875,9 +1059,11 @@ function quickAdd() {
   });
 }
 async function tripForm(trip, clientId) {
-  const all = await api("/admin/clients");
-  const cl = all.items.filter((c) => c.active);
+  const drv = S.me.role === "driver";
+  const [all, staff] = await Promise.all([api(drv ? "/drv/clients" : "/admin/clients"), drv ? { items: [] } : api("/admin/staff")]);
+  const cl = all.items.filter((c) => c.active !== 0);
   if (!cl.length && !trip) return toast("Primero crea un cliente");
+  const curDrv = trip ? trip.driver_id || "" : "";
   modal(`<h2>${trip ? "Editar carrera" : "Nueva carrera"}</h2><form id="f">
     ${trip ? "" : `<label class="f">Cliente</label><select name="client_id" required>${cl.map((c) => `<option value="${c.id}" ${c.id === clientId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`}
     <div class="two"><div><label class="f">Fecha</label><input type="date" name="trip_date" value="${trip?.trip_date || today()}" required></div>
@@ -885,6 +1071,8 @@ async function tripForm(trip, clientId) {
     ${routeFields(trip || {}, ["Recogida (dónde lo buscaste)", "Destino (a dónde fue)"])}
     <label class="f">Importe (€)</label><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${trip ? trip.amount_cents / 100 : ""}" required>
     <label class="f">Notas (opcional)</label><input name="notes" value="${esc(trip?.notes)}">
+    ${drv ? "" : `<div class="two"><div><label class="f">Conductor</label><select name="driver_id"><option value="">Sin asignar</option>${staff.items.map((d) => `<option value="${d.id}" ${d.id === curDrv || (!trip && !d.staff) ? "selected" : ""}>${esc(d.staff ? d.name : d.name + " (yo)")}${d.staff && !d.available ? " · no disponible" : ""}</option>`).join("")}</select></div>
+      <div><label class="f">Estado</label><select name="status">${[["", "Automático"], ["programada", "Programada"], ["en_camino", "En camino"], ["en_curso", "En curso"], ["completada", "Completada"]].map(([k, l]) => `<option value="${k}" ${trip && trip.status === k ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>`}
     ${trip ? "" : `<label class="check"><input type="checkbox" name="notify" checked>Avisar al cliente</label>`}
     <button class="acc block" style="margin-top:14px">${ic("check")}Guardar carrera</button></form>`, async (m) => {
     const amt = m.querySelector("[name=amount]"); let touched = !!trip;
@@ -893,7 +1081,7 @@ async function tripForm(trip, clientId) {
     m.querySelector("#f").onsubmit = guard(async (e) => {
       e.preventDefault();
       const b = formData(e.target); b.notify = !!b.notify;
-      await api(trip ? "/admin/trips/" + trip.id : "/admin/trips", trip ? "PATCH" : "POST", b);
+      await api(drv ? "/drv/trips" : trip ? "/admin/trips/" + trip.id : "/admin/trips", trip && !drv ? "PATCH" : "POST", b);
       m.remove(); toast(trip ? "Carrera actualizada" : "Carrera registrada"); render();
     });
   });
@@ -915,7 +1103,7 @@ function payForm(clientId, pending, total, clients) {
       const b = formData(e.target);
       if (clientId) b.client_id = clientId;
       b.notify = !!b.notify;
-      await api("/admin/payments", "POST", b);
+      await api(S.me.role === "driver" ? "/drv/payments" : "/admin/payments", "POST", b);
       m.remove(); toast("Pago registrado"); render();
     });
   });
@@ -927,13 +1115,17 @@ function expenseForm(categories) {
     <div><label class="f">Fecha</label><input type="date" name="exp_date" value="${today()}" required></div></div>
     <label class="f">Nota (opcional)</label><input name="note" placeholder="Ej.: cambio de aceite">
     <button class="acc block" style="margin-top:16px">${ic("check")}Guardar gasto</button></form>`, (m) => {
-    m.querySelector("#f").onsubmit = guard(async (e) => { e.preventDefault(); await api("/admin/expenses", "POST", formData(e.target)); m.remove(); toast("Gasto guardado"); if (S.tab !== "gastos") go("gastos"); else render(); });
+    m.querySelector("#f").onsubmit = guard(async (e) => {
+      e.preventDefault();
+      if (S.me.role === "driver") { await api("/drv/expenses", "POST", formData(e.target)); m.remove(); toast("Gasto guardado"); return; }
+      await api("/admin/expenses", "POST", formData(e.target)); m.remove(); toast("Gasto guardado"); if (S.tab !== "gastos") go("gastos"); else render();
+    });
   });
 }
-function shareAccess(c, r) {
+function shareAccess(c, r, kind = "client") {
   const first = c.name.split(" ")[0];
   const exp = new Date(r.invite_expires).toLocaleDateString("es-ES", { day: "numeric", month: "long" });
-  const msg = `Hola ${first}, te creé tu cuenta para ver tus carreras, lo pendiente y tus pagos. Entra en este enlace y elige tu contraseña (vale hasta el ${exp}): ${r.invite_url}\n\nDespués entra siempre en ${location.origin} con tu correo (${c.email}) y tu contraseña.`;
+  const msg = `Hola ${first}, te creé tu cuenta ${kind === "driver" ? "de conductor para ver tus carreras, cambiar su estado y registrar cobros" : "para ver tus carreras, lo pendiente y tus pagos"}. Entra en este enlace y elige tu contraseña (vale hasta el ${exp}): ${r.invite_url}\n\nDespués entra siempre en ${location.origin} con tu correo (${c.email}) y tu contraseña.`;
   const ph = String(c.phone || "").replace(/\D/g, "");
   modal(`<div style="text-align:center"><div class="logo" style="width:56px;height:56px;border-radius:18px;margin:4px auto 10px">${ic("key")}</div>
     <h2>Acceso listo para ${esc(first)}</h2><p class="mut" style="margin:4px 0 0">Envíale este enlace. Lo abre, elige su contraseña y queda dentro. Vale hasta el ${exp} y sirve una sola vez.</p></div>
@@ -951,7 +1143,7 @@ function shareAccess(c, r) {
       share: () => navigator.share({ title: "Tu cuenta de carreras", text: msg }).catch(() => {}),
     };
     m.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => act[b.dataset.a]()));
-    m.querySelector("#done").onclick = () => { m.remove(); go("clientes", c.id); };
+    m.querySelector("#done").onclick = () => { m.remove(); if (kind === "driver") { cSeg = "drivers"; go("clientes"); } else go("clientes", c.id); };
   });
 }
 

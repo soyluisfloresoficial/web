@@ -4,6 +4,12 @@ App web (PWA, móvil primero) con dos roles. **Administrador** (tú): clientes, 
 
 Stack: Cloudflare Worker + D1 (SQLite) + Hono. Correo con Resend. WhatsApp con la API oficial de Meta. Importes en euros, guardados en céntimos.
 
+## Roles
+- **Administrador (dueño):** todo. Alta de clientes y conductores, asignar carreras, liquidar cajas, finanzas, gastos y configuración.
+- **Conductor:** en la base de datos es `role='admin'` con `staff='driver'`, pero el servidor lo trata como rol `driver` y le cierra todo `/api/admin/*`. Ve sus carreras, las solicitudes abiertas, cambia el estado (Programada → En camino → En curso → Completada), registra carreras, cobros y gastos, y ve su caja y sus ganancias (si tiene comisión).
+- **Cliente:** solo sus datos. Ve en vivo el estado de su carrera con conductor, vehículo y matrícula.
+- **Caja:** cada pago guarda quién lo cobró (`received_by`). Los cobros del conductor quedan «por liquidar» hasta que el admin pulsa «Marcar como entregado».
+
 ## Reglas de negocio
 - Un pago se aplica a las carreras más antiguas primero (o a una concreta). No se acepta un pago mayor que lo pendiente.
 - Anular un pago deja sus carreras otra vez pendientes. Una carrera con pagos aplicados no se borra.
