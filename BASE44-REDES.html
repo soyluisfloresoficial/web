@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Centro de Redes en Base44</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: columna de lectura de 46rem con índice fijo arriba; bloques para copiar como fichas de trabajo. */
+:root {
+  --bg: #f5f7fc; --surface: #ffffff; --fg: #0d1630; --muted: #4f5a78;
+  --line: #dde3f0; --accent: #4f46e5; --accent-2: #007bff; --code-bg: #0d1630; --code-fg: #e6ebff;
+  --grad: linear-gradient(110deg, #007bff 0%, #6366f1 50%, #8b5cf6 100%);
+  --f-display: "Manrope", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0a1022; --surface: #111a33; --fg: #e9edf8; --muted: #a3adc8;
+  --line: #22305a; --accent: #8b8cff; --accent-2: #5aa9ff; --code-bg: #060b19; --code-fg: #e6ebff; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0a1022; --surface: #111a33; --fg: #e9edf8; --muted: #a3adc8;
+  --line: #22305a; --accent: #8b8cff; --accent-2: #5aa9ff; --code-bg: #060b19; --code-fg: #e6ebff; color-scheme: dark }
+* { box-sizing: border-box }
+html { scroll-behavior: smooth; scroll-padding-top: 4rem }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.65 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+.wrap { max-width: 46rem; margin: 0 auto; padding-block: 2rem 4rem }
+header.hero { padding-block: 1rem 1.5rem; border-bottom: 1px solid var(--line) }
+.eyebrow { font: 600 .75rem/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted) }
+h1 { font: 800 clamp(1.9rem, 6vw, 2.8rem)/1.1 var(--f-display); margin: .6rem 0 .8rem; text-wrap: balance;
+  background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent }
+h2 { font: 800 1.5rem/1.2 var(--f-display); margin: 0 0 .8rem; text-wrap: balance }
+h3 { font: 700 1.1rem/1.3 var(--f-display); margin: 1.6rem 0 .5rem; color: var(--accent) }
+section { padding-block: 2rem; border-bottom: 1px solid var(--line) }
+p, li { max-width: 65ch }
+a { color: var(--accent-2); text-underline-offset: 2px }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+code { font: .88em var(--f-mono); background: color-mix(in srgb, var(--accent) 10%, transparent); padding: .1em .35em; border-radius: 4px; word-break: break-word }
+ul, ol { padding-left: 1.3rem }
+li { margin-block: .3rem }
+nav.indice { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
+  border-bottom: 1px solid var(--line); margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: .5rem max(16px, env(safe-area-inset-left, 0px)) }
+nav.indice ol { display: flex; gap: .4rem; overflow-x: auto; list-style: none; margin: 0; padding: 0; scrollbar-width: none }
+nav.indice li { margin: 0; flex: none }
+nav.indice a { display: block; font: 600 .8rem/1 var(--f-body); padding: .5rem .7rem; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--fg); text-decoration: none; background: var(--surface) }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+.enlaces { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1rem }
+.chip { font: 500 .82rem/1 var(--f-body); padding: .55rem .75rem; border-radius: 8px; background: var(--surface);
+  border: 1px solid var(--line); color: var(--fg); text-decoration: none }
+.chip:hover { border-color: var(--accent) }
+.copiable { position: relative; margin-block: .8rem 1.2rem }
+.copiable pre { margin: 0; background: var(--code-bg); color: var(--code-fg); font: .85rem/1.6 var(--f-mono);
+  padding: 2.6rem 1rem 1rem; border-radius: 10px; white-space: pre-wrap; word-break: break-word; overflow-x: auto }
+.copiar { position: absolute; top: .5rem; right: .5rem; font: 600 .78rem/1 var(--f-body); padding: .5rem .8rem; border-radius: 6px;
+  border: 0; cursor: pointer; color: #fff; background: var(--grad) }
+.copiar.ok { background: #15803d }
+footer { color: var(--muted); font-size: .85rem; padding-top: 2rem }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }
+</style>
+</head>
+<body>
+<nav class="indice" aria-label="Secciones"><ol><li><a href="#que-hace-la-app">1. Qué hace la app</a></li><li><a href="#arquitectura-y-por-que">2. Arquitectura y por qué</a></li><li><a href="#mcp-plugins-skills-y-agentes-donde-vive-">3. MCP, plugins, skills y…</a></li><li><a href="#tablas-entidades">4. Tablas</a></li><li><a href="#funciones-de-backend">5. Funciones de backend</a></li><li><a href="#agentes-de-la-app">6. Agentes de la app</a></li><li><a href="#claves-que-necesitas-solo-nombres">7. Claves que necesitas</a></li><li><a href="#prompts-para-construirla-en-base44-por-f">8. Prompts para construirla…</a></li><li><a href="#lo-que-haces-tu-en-los-paneles">9. Lo que haces tú en los…</a></li><li><a href="#pruebas-antes-de-soltarla">10. Pruebas antes de soltarla</a></li><li><a href="#costos-y-riesgos-verificado-el-01-12-202">11. Costos y riesgos</a></li></ol></nav>
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">Base44 · HeyGen · Metricool · ManyChat · Agentes</div>
+  <h1>Centro de redes en Base44: planificar, producir, publicar y responder</h1>
+  <p>Todo lo que va en un bloque oscuro se copia con un toque en «Copiar». Los enlaces abren en otra pestaña.</p>
+  <div class="enlaces"></div>
+</header>
+<p>Creado el 01/12/2026. Convierte el ecosistema de <code>REDES-SOCIALES.md</code> en una app de Base44 que planifica, produce con IA, programa, mide y responde. Sirve para tus tres marcas (Luis Flores, Nova Funnels y Smilbot) sin mezclar identidades: todo lleva el campo «marca».</p>
+<section id="que-hace-la-app"><h2>1. Qué hace la app</h2>
+<ul><li><strong>Planificador</strong>: calendario semanal por marca y red, con los pilares (enseñar, demostrar, opinar, tú) y el banco de ideas.</li><li><strong>Estudio IA</strong>: de una idea saca guion de reel, carrusel, post de LinkedIn, caption y hashtags en la voz de cada marca. Genera el video de tu avatar en HeyGen y guarda el resultado.</li><li><strong>Aprobación</strong>: nada se publica sin tu visto bueno (botón «Aprobar»).</li><li><strong>Publicador</strong>: manda lo aprobado a Metricool, que publica en Instagram, TikTok, LinkedIn y Facebook a la hora elegida.</li><li><strong>Contestadora</strong>: recibe comentarios y DM desde ManyChat, responde lo que puede con IA, entrega la guía o el enlace de diagnóstico y te pasa lo delicado.</li><li><strong>Panel de control</strong>: publicaciones de la semana, estado de cada pieza, alcance, guardados, leads por red y qué formato funciona.</li></ul>
+</section><section id="arquitectura-y-por-que"><h2>2. Arquitectura y por qué</h2>
+<p>Base44 es la <strong>torre de control</strong>: datos, pantallas, agentes y funciones. Lo que ya hacen bien otras herramientas de tu stack no se reconstruye:</p>
+<ul><li><strong>Publicar</strong> → API de Metricool. Ya lo usas y evita pasar por la revisión de apps de Meta, TikTok y LinkedIn, que tarda semanas y puede rechazarse.</li><li><strong>DM y comentarios de Instagram y Facebook</strong> → ManyChat, que ya tiene el permiso de Meta. ManyChat llama a la app y la app decide la respuesta.</li><li><strong>Video con tu avatar</strong> → API de HeyGen.</li><li><strong>Textos</strong> → la IA integrada de Base44 (InvokeLLM) o Claude por API si quieres el mismo modelo que Flora.</li><li><strong>Leads</strong> → tu panel o GoHighLevel por webhook.</li></ul>
+<div class="copiable"><button type="button" class="copiar" data-c="c1">Copiar</button><pre id="c1">Idea ─▶ Estudio IA (guion, carrusel, caption) ─▶ HeyGen (video)
+   ─▶ Aprobación (tú) ─▶ Metricool (publica en 4 redes)
+   ─▶ Métricas diarias ─▶ Panel ─▶ Analista propone la semana siguiente
+
+Comentario o DM ─▶ ManyChat ─▶ función de la app ─▶ agente Contestador
+   ─▶ respuesta / guía / diagnóstico / pasar a Luis ─▶ lead al CRM</pre></div>
+</section><section id="mcp-plugins-skills-y-agentes-donde-vive-"><h2>3. MCP, plugins, skills y agentes: dónde vive cada cosa</h2>
+<p>Base44 no instala MCP, plugins ni skills de Claude dentro de la app. Lo que Base44 tiene son <strong>agentes dentro de la app</strong>, <strong>funciones de backend</strong> y <strong>conectores</strong>. Los MCP y las skills viven en Claude, que es quien construye y opera la app. Reparto:</p>
+<p><strong>Dentro de Base44</strong></p>
+<ul><li>Agentes de la app (sección 6): leen y escriben las tablas y llaman a las funciones.</li><li>Funciones de backend (sección 5): hablan con HeyGen, Metricool, ManyChat, Anthropic y tu CRM con claves guardadas como secretos.</li><li>Conectores con inicio de sesión: Google Drive (guardar videos), Gmail (aviso diario), Google Calendar (bloques de grabación).</li><li>Automatizaciones programadas: métricas cada día, resumen semanal.</li></ul>
+<p><strong>En Claude (para construir y operar)</strong></p>
+<ul><li>MCP de Base44: construir la app, editar tablas y cargar datos.</li><li>MCP de Metricool: revisar programación y métricas desde el chat.</li><li>MCP de HeyGen (HyperFrames) y Higgsfield: video y piezas visuales.</li><li>MCP de Canva: carruseles con tu plantilla.</li><li>Skills: <code>viral-social-content</code>, <code>reels-soyluisflores</code>, <code>carrusel-motion</code>, <code>voz-luis-flores</code>, <code>reel-efectos-motion</code>, <code>ig-*</code> y <code>campaign-plan</code>.</li></ul>
+<p>Así no duplicas nada. La app hace el trabajo diario sola y Claude te ayuda a crear piezas especiales o cambiar la app.</p>
+</section><section id="tablas-entidades"><h2>4. Tablas (entidades)</h2>
+<p><strong>Marca</strong>: nombre, dominio, voz (texto), público, pilares, colores, CTA principal, enlace de guía, enlace de diagnóstico, hashtags base, palabras prohibidas, activo.</p>
+<p><strong>Cuenta</strong>: marca, red (instagram, tiktok, linkedin, facebook), usuario, id en Metricool, conectada (sí/no), último error.</p>
+<p><strong>Idea</strong>: marca, pilar, título, ángulo, servicio al que lleva, origen (banco, comentario, tendencia, analista), usada (sí/no).</p>
+<p><strong>Pieza</strong>: marca, idea, formato (reel, carrusel, post, historia), red(es), gancho, guion (escenas), texto en pantalla, caption, hashtags, CTA, palabra clave de ManyChat, grabación (yo, HeyGen), id de video de HeyGen, URL del video, láminas del carrusel, fecha y hora, estado (idea, guion, producción, lista para revisar, aprobada, programada, publicada, error), id en Metricool, etiqueta de IA (sí/no), notas.</p>
+<p><strong>Métrica</strong>: pieza, red, fecha, alcance, reproducciones, retención media, me gusta, comentarios, guardados, compartidos, clics, leads.</p>
+<p><strong>Conversación</strong>: marca, red, usuario, canal (comentario, DM), mensaje, intención (pregunta, interés, precio, queja, spam, otro), respuesta, quién respondió (IA, Luis), estado (respondida, pendiente de Luis, cerrada), lead creado (sí/no), fecha.</p>
+<p><strong>Lead</strong>: marca, nombre, usuario, correo o teléfono si lo dio, consentimiento (sí/no y texto), origen (red, pieza, palabra clave), enviado al CRM (sí/no), fecha.</p>
+<p><strong>Respuesta fija</strong>: marca, palabra clave o intención, texto, enlace con UTM.</p>
+<p><strong>Registro</strong>: fecha, función o agente, acción, resultado, error. Sirve para ver qué falló sin adivinar.</p>
+</section><section id="funciones-de-backend"><h2>5. Funciones de backend</h2>
+<ul><li><code>generarContenido(piezaId)</code>: con la voz de la marca y el formato, escribe gancho, guion, texto en pantalla, caption, hashtags y CTA. Rechaza cifras o casos que no estén en la marca.</li><li><code>crearVideoHeygen(piezaId)</code>: manda el guion al avatar y la voz de HeyGen, guarda el id y deja la pieza en «producción».</li><li><code>revisarVideosHeygen()</code> (cada 10 minutos): consulta los videos pendientes, guarda la URL al terminar y pasa la pieza a «lista para revisar».</li><li><code>programarEnMetricool(piezaId)</code>: solo si está aprobada; crea la publicación con fecha, red y archivo; guarda el id. Con error, pasa a «error» y escribe en Registro.</li><li><code>sincronizarMetricas()</code> (cada día a las 07:00 de Madrid): trae las métricas de las publicaciones de los últimos 30 días.</li><li><code>webhookManychat()</code> (URL pública con secreto): recibe comentario o DM, llama al agente Contestador y devuelve el texto a ManyChat en el formato de bloque dinámico.</li><li><code>enviarLeadCRM(leadId)</code>: webhook firmado a tu panel o a GoHighLevel, sin duplicados (clave: usuario + red o correo).</li><li><code>resumenSemanal()</code> (lunes 08:00): correo con lo publicado, lo que mejor funcionó y la propuesta de la semana.</li></ul>
+<p>Cada función: reintento una vez, registro del error y aviso si falla dos veces seguidas.</p>
+</section><section id="agentes-de-la-app"><h2>6. Agentes de la app</h2>
+<p>Todos: nunca inventan precios, horarios, disponibilidad, cifras ni clientes. Si no está en Marca o Respuesta fija, lo dicen y ofrecen la llamada.</p>
+<p><strong>Estratega (coordinador)</strong>: arma la semana con el calendario fijo, los pilares y las ideas sin usar, y reparte el trabajo a los demás. Herramientas: Idea, Pieza, Métrica. No aprueba ni publica.</p>
+<p><strong>Guionista</strong>: escribe reels, carruseles y posts con <code>generarContenido</code>. Gancho en los 2 primeros segundos, una idea por pieza, CTA con palabra clave. Herramientas: Marca, Idea, Pieza.</p>
+<p><strong>Productor</strong>: decide qué piezas van con HeyGen (máximo 3 de cada 5) y cuáles graba Luis, y lanza <code>crearVideoHeygen</code>. Marca la etiqueta de IA en las de avatar.</p>
+<p><strong>Publicador</strong>: programa solo piezas aprobadas con <code>programarEnMetricool</code>. Nunca cambia el texto aprobado.</p>
+<p><strong>Analista</strong>: cada lunes compara las piezas por retención, guardados y leads; propone 3 variantes de lo que superó el doble de la media y retira lo que lleva 3 semanas por debajo.</p>
+<p><strong>Contestador</strong>: responde comentarios y DM. Agradece, responde dudas con la información de la marca, envía la guía o el diagnóstico con UTM y pide consentimiento antes de guardar correo o teléfono. Pasa a Luis (estado «pendiente de Luis») si: pide precio cerrado, se queja, habla de salud o datos personales, es un posible cliente grande, o la IA no está segura. Primer mensaje: avisa de que es un asistente con IA.</p>
+<p><strong>Guardián de marca</strong>: antes de «lista para revisar» comprueba voz de la marca, palabras prohibidas, cifras sin respaldo, tics de IA y que no se mezclen marcas. Si falla, devuelve la pieza al Guionista con el motivo.</p>
+</section><section id="claves-que-necesitas-solo-nombres"><h2>7. Claves que necesitas (solo nombres)</h2>
+<p>Se guardan en Base44 → Configuración de la app → Secretos. Nunca en el chat.</p>
+<ul><li><code>HEYGEN_API_KEY</code> y <code>HEYGEN_AVATAR_ID</code>, <code>HEYGEN_VOICE_ID</code></li><li><code>METRICOOL_API_TOKEN</code>, <code>METRICOOL_USER_ID</code> y el id de cada marca</li><li><code>MANYCHAT_WEBHOOK_SECRET</code> (lo inventas tú; lo pegas también en ManyChat)</li><li><code>ANTHROPIC_API_KEY</code> (solo si usas Claude en vez de la IA de Base44)</li><li><code>CRM_WEBHOOK_URL</code> y <code>CRM_WEBHOOK_SECRET</code></li></ul>
+</section><section id="prompts-para-construirla-en-base44-por-f"><h2>8. Prompts para construirla en Base44 (por fase)</h2>
+<p>Pega cada fase en el chat de Base44 (o pídeme que lo haga yo con el MCP de Base44 cuando vuelvas a conectarlo). No pases a la siguiente sin probar la anterior.</p>
+<h3>Fase 1 · Base de datos y pantallas</h3>
+<div class="copiable"><button type="button" class="copiar" data-c="c2">Copiar</button><pre id="c2">Crea una app llamada &quot;Centro de Redes&quot; en español para gestionar las redes de tres marcas: Luis Flores (marca personal, IA y automatización para negocios), Nova Funnels (agencia de IA y funnels) y Smilbot (recepcionista IA para clínicas dentales).
+
+Entidades: Marca, Cuenta, Idea, Pieza, Métrica, Conversación, Lead, RespuestaFija y Registro, con estos campos:
+[PEGA AQUÍ LA SECCIÓN 4 DE BASE44-REDES.md]
+
+Pantallas:
+1. Panel: piezas de la semana por estado, publicadas, en error, conversaciones pendientes de Luis y leads de los últimos 7 días, con filtro por marca.
+2. Calendario: vista semanal por día y red, arrastrar para cambiar fecha.
+3. Ideas: lista con filtro por marca y pilar, botón &quot;Crear pieza&quot;.
+4. Pieza: editor con gancho, guion por escenas, texto en pantalla, caption, hashtags y CTA; vista previa vertical; botones &quot;Generar con IA&quot;, &quot;Crear video HeyGen&quot;, &quot;Aprobar&quot; y &quot;Programar&quot;.
+5. Bandeja: conversaciones con filtro &quot;pendiente de Luis&quot; y botón para responder a mano.
+6. Leads: tabla con origen y estado de envío al CRM.
+7. Ajustes: marcas, cuentas, respuestas fijas y registro de errores.
+
+Diseño: móvil primero, sobrio, navy y degradado azul a violeta para Luis Flores; cada marca con su color en las etiquetas. Solo el usuario administrador puede entrar.</pre></div>
+<h3>Fase 2 · Cargar marcas, respuestas e ideas</h3>
+<div class="copiable"><button type="button" class="copiar" data-c="c3">Copiar</button><pre id="c3">Carga estos datos iniciales:
+- Marca &quot;Luis Flores&quot;: dominio soyluisflores.es, guía https://soyluisflores.es/guia, diagnóstico https://soyluisflores.es/diagnostico, voz directa de quien implementa, tuteo, español latino neutro, sin promesas garantizadas ni urgencia artificial, sin cifras ni casos inventados. Pilares: enseñar 40, demostrar 30, opinar 20, tú 10.
+- Marcas &quot;Nova Funnels&quot; y &quot;Smilbot&quot; con los campos vacíos marcados [COMPLETAR].
+- Respuestas fijas para las palabras GUIA, AGENTE y AUTOMATIZAR con enlaces con utm_source=instagram&amp;utm_medium=dm&amp;utm_campaign=manychat.
+- Las 30 ideas del banco:
+[PEGA AQUÍ LA SECCIÓN 8 DE REDES-SOCIALES.md]</pre></div>
+<h3>Fase 3 · Estudio IA y agentes</h3>
+<div class="copiable"><button type="button" class="copiar" data-c="c4">Copiar</button><pre id="c4">Crea la función generarContenido y los agentes Estratega, Guionista, Productor, Publicador, Analista, Contestador y Guardián de marca con estas reglas:
+[PEGA AQUÍ LAS SECCIONES 5 Y 6 DE BASE44-REDES.md]
+Conecta el botón &quot;Generar con IA&quot; de la pantalla Pieza a generarContenido y haz que el Guardián de marca revise antes de pasar a &quot;lista para revisar&quot;.
+Prueba con la idea &quot;3 tareas que no deberías hacer a mano&quot; y enséñame el resultado.</pre></div>
+<h3>Fase 4 · Video con HeyGen</h3>
+<div class="copiable"><button type="button" class="copiar" data-c="c5">Copiar</button><pre id="c5">Crea las funciones crearVideoHeygen y revisarVideosHeygen usando la API de HeyGen (formato vertical 9:16, subtítulos activados) con los secretos HEYGEN_API_KEY, HEYGEN_AVATAR_ID y HEYGEN_VOICE_ID. revisarVideosHeygen corre cada 10 minutos. Guarda la URL del video en la pieza y copia el archivo a Google Drive en la carpeta &quot;Centro de Redes/Videos&quot;. Marca la etiqueta de IA en la pieza.
+Antes de crear el video muestra el costo estimado y pide confirmación.</pre></div>
+<h3>Fase 5 · Publicar con Metricool</h3>
+<div class="copiable"><button type="button" class="copiar" data-c="c6">Copiar</button><pre id="c6">Crea la función programarEnMetricool con la API de Metricool (METRICOOL_API_TOKEN, METRICOOL_USER_ID y el id de marca de cada Marca). Solo programa piezas con estado &quot;aprobada&quot;. Guarda el id de Metricool, pasa la pieza a &quot;programada&quot; y, si falla, a &quot;error&quot; con el mensaje en Registro.
+Crea sincronizarMetricas, diaria a las 07:00 hora de Madrid, que guarda alcance, reproducciones, retención, guardados, compartidos, comentarios y clics en Métrica.</pre></div>
+<h3>Fase 6 · Contestadora con ManyChat</h3>
+<div class="copiable"><button type="button" class="copiar" data-c="c7">Copiar</button><pre id="c7">Crea la función pública webhookManychat que:
+1. Comprueba el secreto MANYCHAT_WEBHOOK_SECRET en la cabecera; si no coincide, responde 401.
+2. Guarda la Conversación y llama al agente Contestador.
+3. Devuelve la respuesta en el formato de bloque dinámico de ManyChat (versión v2, mensaje de texto y, si hay enlace, un botón).
+4. Si el Contestador decide pasar a Luis, responde &quot;Te escribe Luis en persona en cuanto pueda&quot; y marca la conversación &quot;pendiente de Luis&quot;.
+5. Si la persona da correo o teléfono con consentimiento, crea el Lead y llama a enviarLeadCRM.
+Dame la URL de la función y el paso a paso para configurarla en ManyChat.</pre></div>
+<h3>Fase 7 · Panel, avisos y pruebas</h3>
+<div class="copiable"><button type="button" class="copiar" data-c="c8">Copiar</button><pre id="c8">Completa el Panel con: publicaciones por semana y red, retención media por formato, guardados por pilar, leads por red y pieza, conversaciones respondidas por IA frente a Luis. Crea resumenSemanal (lunes 08:00, correo con Gmail) y un aviso por correo si una función falla dos veces seguidas.
+Después ejecuta estas pruebas y dime el resultado de cada una:
+[PEGA AQUÍ LA SECCIÓN 10 DE BASE44-REDES.md]</pre></div>
+</section><section id="lo-que-haces-tu-en-los-paneles"><h2>9. Lo que haces tú en los paneles</h2>
+<ol><li><strong>HeyGen</strong>: crea tu gemelo digital y tu voz; en Settings → API copia la clave y apunta el id del avatar y de la voz. La API se paga aparte de la suscripción web.</li><li><strong>Metricool</strong>: conecta Instagram, TikTok (cuenta de empresa), LinkedIn y Facebook en cada marca; en Ajustes → API copia el token y tu id de usuario. Comprueba que tu plan incluye API y LinkedIn.</li><li><strong>ManyChat</strong> (plan Pro): en Automatización → Respuesta por defecto y en las palabras clave, añade la acción «Solicitud externa» (External Request) con método POST, la URL de <code>webhookManychat</code>, la cabecera del secreto y el cuerpo con usuario, mensaje y canal; activa «respuesta dinámica».</li><li><strong>Base44</strong>: guarda las claves de la sección 7 en Secretos y conecta Google Drive y Gmail.</li></ol>
+</section><section id="pruebas-antes-de-soltarla"><h2>10. Pruebas antes de soltarla</h2>
+<ul><li>Generar una pieza de cada formato para cada marca: voz correcta, sin cifras inventadas, sin mezclar marcas.</li><li>Una pieza sin aprobar no se puede programar.</li><li>Video de HeyGen de 30 segundos de principio a fin.</li><li>Programar en Metricool una publicación de prueba y borrarla.</li><li>DM «¿cuánto cuesta?» → no da precio, ofrece diagnóstico.</li><li>DM con insulto → no responde con IA, pasa a Luis.</li><li>DM «me duele una muela» (Smilbot) → no da consejo médico, pasa a Luis.</li><li>DM «GUIA» → envía el enlace con UTM.</li><li>Webhook con secreto incorrecto → 401.</li><li>Mismo usuario escribe dos veces → un solo lead.</li><li>Apagar la clave de Metricool → la pieza queda en «error» y llega el aviso.</li></ul>
+</section><section id="costos-y-riesgos-verificado-el-01-12-202"><h2>11. Costos y riesgos (verificado el 01/12/2026)</h2>
+<ul><li><strong>HeyGen API</strong>: pago por uso en dólares, separado de la suscripción web. Las fuentes no coinciden: entre 1 y 4 dólares por minuto de avatar según el motor. [VERIFICAR en heygen.com/api antes de producir en serie.] La app pide confirmación antes de cada video.</li><li><strong>Metricool</strong>: la API y LinkedIn no están en el plan gratis. [VERIFICAR el plan exacto en metricool.com/pricing.]</li><li><strong>ManyChat Pro</strong>: necesario para la Solicitud externa. [VERIFICAR precio.]</li><li><strong>Base44</strong>: funciones, conectores y agentes están en todos los planes, pero el uso de IA consume créditos. [VERIFICAR tu plan.]</li><li><strong>Meta</strong>: solo puedes responder por DM dentro de las 24 horas desde el último mensaje de la persona. Fuera de eso, ManyChat no envía.</li><li><strong>TikTok</strong>: la publicación por API exige cuenta de empresa conectada en Metricool.</li><li><strong>Etiqueta de IA</strong>: obligatoria en los videos con tu avatar.</li><li><strong>RGPD</strong>: las conversaciones y leads son datos personales. Añade a tu política de privacidad que los mensajes de redes se procesan con IA y se guardan en la app. En Smilbot no se guardan datos de salud: el agente los deriva y no los registra. Que lo revise un abogado.</li><li><strong>Publicación automática</strong>: por defecto nada sale sin tu aprobación. Si algún día la quitas, que sea solo para piezas que ya pasaron el Guardián.</li></ul>
+<p>Fuentes: <a href="https://docs.base44.com/Integrations/Connectors" target="_blank" rel="noopener">Base44 conectores</a>, <a href="https://docs.base44.com/Integrations/Using-integrations" target="_blank" rel="noopener">Base44 integraciones</a>, <a href="https://docs.base44.com/changelog/product" target="_blank" rel="noopener">Base44 novedades</a>, <a href="https://metricool.com/metricool-api/" target="_blank" rel="noopener">Metricool API</a>, <a href="https://help.metricool.com/scheduling-and-publishing-options-and-requirements-crtqp" target="_blank" rel="noopener">Metricool requisitos de publicación</a>, <a href="https://www.heygen.com/api" target="_blank" rel="noopener">HeyGen API precios</a>, <a href="https://help.heygen.com/en/articles/10060327-heygen-api-liveavatar-pricing-subscriptions-explained" target="_blank" rel="noopener">HeyGen ayuda API</a>.</p></section>
+<footer>Generado desde <code>BASE44-REDES.md</code> del repositorio soyluisfloresoficial/web. Si cambias el .md, ejecuta <code>python3 tools/generar-redes-html.py BASE44-REDES</code>.</footer>
+</div>
+<script>
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest(".copiar"); if (!b) return;
+  const pre = document.getElementById(b.dataset.c);
+  const t = pre.innerText;
+  try { await navigator.clipboard.writeText(t); }
+  catch (_) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+  b.textContent = "Copiado"; b.classList.add("ok");
+  setTimeout(() => { b.textContent = "Copiar"; b.classList.remove("ok"); }, 1800);
+});
+</script>
+</body>
+</html>

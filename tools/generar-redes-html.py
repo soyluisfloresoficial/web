@@ -13,6 +13,8 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "REDES-SOCIALES"
 DOCS = {
     "REDES-SOCIALES": ("Ecosistema de redes Luis Flores",
                        "Marca personal · Instagram · TikTok · LinkedIn · Facebook", True),
+    "BASE44-REDES": ("Centro de Redes en Base44",
+                     "Base44 · HeyGen · Metricool · ManyChat · Agentes", False),
     "PLANTILLA-WEB-CLIENTES": ("Plantilla web para clientes",
                                "Nova Funnels · Prompts por fase · Mismos proveedores", False),
 }
