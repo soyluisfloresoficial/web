@@ -513,7 +513,7 @@ function barChart(series) {
     return b(s.charged_cents, "c", 0) + b(s.collected_cents, "p", 1) + b(s.expenses_cents, "e", 2) + `<text x="${pad.l + gw * i + gw / 2}" y="${H - 8}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--mut)">${lbl}</text>`;
   }).join("");
   const grid = [0.25, 0.5, 0.75, 1].map((f) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="var(--line)" stroke-dasharray="3 4"/>`).join("");
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cargado, cobrado y gastos de los últimos seis meses">${grid}<line x1="${pad.l}" x2="${W - pad.r}" y1="${H - pad.b}" y2="${H - pad.b}" stroke="var(--line)"/>${bars}</svg>
+  return `<div class="chart"><svg class="bchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cargado, cobrado y gastos de los últimos seis meses">${grid}<line x1="${pad.l}" x2="${W - pad.r}" y1="${H - pad.b}" y2="${H - pad.b}" stroke="var(--line)"/>${bars}</svg>
     <div class="legend"><span><i style="background:var(--s-c)"></i>Cargado</span><span><i style="background:var(--s-p)"></i>Cobrado</span><span><i style="background:var(--s-e)"></i>Gastos</span></div></div>`;
 }
 

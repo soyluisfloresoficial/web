@@ -39,6 +39,12 @@ async function main() {
     ok(js.includes("async function waSend(") && js.includes("async function waQueue("), "la app incluye el envío por WhatsApp de saldo, pagos y recordatorios");
     const waPhone = new Function("return " + js.match(/const waPhone = (\(s\) => \{[^\n]+\});/)[1])();
     ok(waPhone("693 236 541") === "34693236541" && waPhone("+34 600111222") === "34600111222" && waPhone("12") === "", "los teléfonos se preparan bien para WhatsApp");
+    // Revisión 01/12/2026: lo oculto no se muestra, y la copia y los recordatorios salen el lunes (en Cloudflare «1» es domingo)
+    const css = await (await fetch(BASE + "/styles.css")).text();
+    ok(css.includes("[hidden]{display:none!important}"), "los elementos ocultos no aparecen (barra vacía de distancia)");
+    ok(css.includes(".drvpick label{position:relative"), "el selector de conductor no desborda la pantalla");
+    const wr = (await import("node:fs")).readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+    ok(/"crons":\s*\["0 8 \* \* MON"\]/.test(wr), "la copia semanal y los recordatorios se programan el lunes");
   }
   ok(home.headers.get("referrer-policy") === "strict-origin-when-cross-origin", "la política de referente envía el dominio (OpenStreetMap bloquea los mapas sin él)");
   ok((await anon("/app.js")).status === 200 && (await anon("/vendor/leaflet.js")).status === 200, "app.js y Leaflet se sirven");
