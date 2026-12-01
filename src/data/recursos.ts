@@ -34,6 +34,36 @@ export type Recurso = {
 
 export const RECURSOS: Recurso[] = [
   {
+    slug: "plantilla-prompt-negocio",
+    titulo: "Plantilla de prompt con contexto para tu negocio",
+    descripcion: "Plantilla gratis para que ChatGPT o cualquier IA deje de darte respuestas genéricas: bloque de contexto, prompt de una tarea y checklist de revisión.",
+    formato: "Plantilla",
+    origen: "Reel 15 «3 errores al usar ChatGPT»",
+    palabraClave: "CHAT",
+    servicio: "consultoria-ia",
+    fecha: "2026-12-01",
+  },
+  {
+    slug: "plantillas-resenas-google",
+    titulo: "Plantillas y prompt para responder reseñas de Google",
+    descripcion: "Tres plantillas y un prompt gratis para responder cada reseña de Google con IA, con tu tono y tu revisión antes de publicar.",
+    formato: "Plantilla",
+    origen: "Reel 16 «¿Qué pasaría si respondieras cada reseña?»",
+    palabraClave: "GOOGLE",
+    servicio: "agentes-ia",
+    fecha: "2026-12-01",
+  },
+  {
+    slug: "secuencia-recordatorios-citas",
+    titulo: "Secuencia de recordatorios para que no falten a sus citas",
+    descripcion: "Los 3 mensajes de WhatsApp (48 h, 24 h y 2 h antes), cómo liberar huecos y cómo montarlo con tu agenda para reducir las ausencias sin aviso.",
+    formato: "Plantilla",
+    origen: "Reel 17 «Imagínate: ni una cita sin avisar»",
+    palabraClave: "CITAS",
+    servicio: "automatizacion",
+    fecha: "2026-12-01",
+  },
+  {
     slug: "guia-agente-whatsapp",
     titulo: "Tu agente de IA para WhatsApp, paso a paso",
     descripcion: "Guía gratis para montar un agente de IA en WhatsApp: qué debe saber, qué nunca responde, cuándo te pasa la conversación y el prompt listo para copiar.",
