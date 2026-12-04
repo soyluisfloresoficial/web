@@ -2,6 +2,12 @@
 /**
  * /recursos (17/11/2026): todos los recursos gratuitos de los CTA de videos y
  * carruseles, del más nuevo al más antiguo. Ver RECURSOS.md.
+ *
+ * 04/12/2026: buscador por palabra clave. La persona escribe la palabra del
+ * video (o llega con ?g=PALABRA desde ManyChat, la bio o una historia) y ve su
+ * recurso aquí mismo, con el PDF. Si la palabra no existe, le ofrece pedirlo
+ * por WhatsApp. El buscador lee las fichas de la biblioteca de esta misma
+ * página, así que no hay que mantener una segunda lista.
  */
 import Base from "../../layouts/Base.astro";
 import CabeceraPagina from "../../components/CabeceraPagina.astro";
@@ -12,8 +18,12 @@ import { SITIO } from "../../data/servicios";
 const url = `${SITIO.url}/recursos`;
 const title = "Recursos gratis: plantillas y checklists | Luis Flores";
 const description =
-  "Plantillas y checklists gratis de mis videos y carruseles sobre automatización e IA para negocios. Descárgalas en PDF, sin registrarte.";
+  "Escribe la palabra de mi video y descarga gratis su plantilla, checklist o guía de IA y automatización para negocios. En PDF, sin registrarte.";
 const lista = [...RECURSOS].sort((a, b) => b.fecha.localeCompare(a.fecha));
+// Las tres palabras más recientes, como ejemplo bajo el buscador.
+const ejemplos = lista.filter((r) => r.palabraClave).slice(0, 3).map((r) => r.palabraClave);
+const instagram = SITIO.perfiles.find((u) => u.includes("instagram.com")) ?? "";
+const tiktok = SITIO.perfiles.find((u) => u.includes("tiktok.com")) ?? "";
 const schema = [
   {
     "@type": "CollectionPage",
@@ -40,18 +50,75 @@ const schema = [
     <CabeceraPagina
       migas={[{ texto: "Inicio", href: "/" }, { texto: "Recursos gratis" }]}
       antetitulo="Recursos gratis"
-      titulo="Plantillas y checklists"
-      destacado="de mis videos"
-      entradilla="Cada video o carrusel que ofrece un recurso lo deja aquí. Descárgalo en PDF, sin registrarte."
+      titulo="Escribe la palabra"
+      destacado="del video"
+      entradilla="La que digo al final del reel o del carrusel. Tu recurso aparece aquí mismo y lo descargas en PDF, sin registrarte."
       acento="violeta"
-    />
-    <section class="section" aria-labelledby="recursos-lista-t" data-ubicacion="recursos-lista">
+    >
+      <form class="buscador mt-8" data-buscador-recursos action="/recursos" method="get" role="search">
+        <label class="buscador-etiqueta" for="buscador-palabra">Palabra del video</label>
+        <div class="buscador-fila">
+          <input
+            id="buscador-palabra"
+            name="g"
+            type="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            maxlength="30"
+            required
+            placeholder={`Por ejemplo, ${ejemplos[0]}`}
+            aria-describedby="buscador-ayuda"
+          />
+          <button class="cta" type="submit">Ver mi recurso <span aria-hidden="true">→</span></button>
+        </div>
+        <p id="buscador-ayuda" class="buscador-ayuda">
+          Prueba:
+          {ejemplos.map((p) => (
+            <button type="button" class="buscador-chip" data-palabra-ejemplo={p}>{p}</button>
+          ))}
+        </p>
+      </form>
+      <div class="buscador-resultado" data-resultado-recurso aria-live="polite" hidden></div>
+    </CabeceraPagina>
+
+    <section class="section como" aria-labelledby="como-t" data-ubicacion="recursos-como">
       <div class="container-lf">
-        <h2 id="recursos-lista-t" class="sr-only">Todos los recursos</h2>
+        <p class="eyebrow">Cómo funciona</p>
+        <h2 id="como-t" class="subrayado mt-4">Así de fácil, en tres pasos</h2>
+        <ol class="como-pasos">
+          <li class="card como-paso">
+            <span class="como-num" aria-hidden="true">1</span>
+            <h3 class="card-title">Ves el video</h3>
+            <p class="card-text mt-2">Un tema de IA o automatización aplicado a un negocio real.</p>
+          </li>
+          <li class="card como-paso">
+            <span class="como-num" aria-hidden="true">2</span>
+            <h3 class="card-title">Comentas o escribes la palabra</h3>
+            <p class="card-text mt-2">La que digo al final. En Instagram te llega por mensaje; aquí, al instante.</p>
+          </li>
+          <li class="card como-paso">
+            <span class="como-num" aria-hidden="true">3</span>
+            <h3 class="card-title">Descargas tu recurso</h3>
+            <p class="card-text mt-2">Pasos, plantillas y prompts para aplicarlo el mismo día. En PDF y sin registrarte.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section" id="biblioteca" aria-labelledby="recursos-lista-t" data-ubicacion="recursos-lista">
+      <div class="container-lf">
+        <div class="cabecera-seccion">
+          <div>
+            <p class="eyebrow">La biblioteca</p>
+            <h2 id="recursos-lista-t" class="subrayado mt-4">Todos los recursos</h2>
+          </div>
+          <p class="lead">Todos los recursos, del más nuevo al más antiguo. Si no recuerdas la palabra, búscalo aquí por el tema.</p>
+        </div>
         <ul class="recursos-grid">
           {
             lista.map((r) => (
-              <li class="card recursos-tarjeta">
+              <li class="card recursos-tarjeta" id={`r-${r.slug}`} data-slug={r.slug} data-palabra={r.palabraClave}>
                 <p class="eyebrow">{r.formato}{r.palabraClave ? ` · comenta ${r.palabraClave}` : " · enlace del perfil"}</p>
                 <h3 class="card-title mt-3">
                   <a href={`/recursos/${r.slug}`}>{r.titulo}</a>
@@ -70,14 +137,128 @@ const schema = [
         </ul>
       </div>
     </section>
+
+    <section class="section seguir" aria-labelledby="seguir-t" data-ubicacion="recursos-seguir">
+      <div class="container-lf">
+        <div class="card seguir-caja">
+          <p class="eyebrow">Un recurso nuevo con cada video</p>
+          <h2 id="seguir-t" class="subrayado mt-4">Sígueme para no perderte el próximo</h2>
+          <p class="lead mt-4">Publico casos de IA y automatización para negocios, y cada video trae su recurso gratis aquí.</p>
+          <div class="botones mt-6">
+            <a class="boton-secundario" href={instagram} rel="noopener" target="_blank"><Icono nombre="instagram" tamano={18} /> Instagram</a>
+            <a class="boton-secundario" href={tiktok} rel="noopener" target="_blank"><Icono nombre="tiktok" tamano={18} /> TikTok</a>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 </Base>
+
+<script>
+  type Capa = { dataLayer?: unknown[] };
+  const form = document.querySelector<HTMLFormElement>("[data-buscador-recursos]");
+  const campo = document.querySelector<HTMLInputElement>("#buscador-palabra");
+  const caja = document.querySelector<HTMLElement>("[data-resultado-recurso]");
+  const tarjetas = [...document.querySelectorAll<HTMLElement>(".recursos-tarjeta[data-slug]")];
+
+  // Mayúsculas, sin tildes, sin espacios ni signos: «chat », «#Chat» y «CHÁT» son CHAT.
+  const normalizar = (t: string) =>
+    t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+  const buscar = (texto: string) => {
+    const p = normalizar(texto);
+    if (!p) return undefined;
+    return (
+      tarjetas.find((t) => normalizar(t.dataset.palabra ?? "") === p) ??
+      tarjetas.find((t) => normalizar(t.dataset.slug ?? "") === p)
+    );
+  };
+
+  const escapar = (t: string) =>
+    t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
+
+  const mostrar = (texto: string, origen: "url" | "formulario") => {
+    if (!caja) return;
+    const palabra = normalizar(texto);
+    if (!palabra) return;
+    const tarjeta = buscar(texto);
+    tarjetas.forEach((t) => t.classList.toggle("recursos-tarjeta--activa", t === tarjeta));
+
+    if (tarjeta) {
+      const slug = tarjeta.dataset.slug ?? "";
+      const titulo = tarjeta.querySelector("h3")?.textContent?.trim() ?? "";
+      const descripcion = tarjeta.querySelector(".card-text")?.textContent?.trim() ?? "";
+      const etiqueta = tarjeta.querySelector(".eyebrow")?.textContent?.split("·")[0]?.trim() ?? "Recurso";
+      caja.innerHTML = `
+        <div class="card resultado resultado--ok">
+          <p class="eyebrow">${escapar(etiqueta)} · ${escapar(palabra)}</p>
+          <h2 class="resultado-titulo mt-3">Aquí está tu recurso: ${escapar(titulo)}</h2>
+          <p class="card-text mt-3">${escapar(descripcion)}</p>
+          <div class="botones mt-6">
+            <a class="cta" href="/recursos/${slug}.pdf" download data-recurso="${slug}">Descargar PDF <span aria-hidden="true">↓</span></a>
+            <a class="boton-secundario" href="/recursos/${slug}">Leerlo en la web</a>
+          </div>
+        </div>`;
+    } else {
+      const wa =
+        "https://wa.me/34631654919?text=" +
+        encodeURIComponent(`Hola, Luis. Busco el recurso de la palabra ${palabra} y no lo encuentro en la web.`);
+      caja.innerHTML = `
+        <div class="card resultado resultado--no">
+          <p class="eyebrow">${escapar(palabra)}</p>
+          <h2 class="resultado-titulo mt-3">Esa palabra todavía no tiene recurso aquí</h2>
+          <p class="card-text mt-3">Revisa cómo la escribiste o búscalo por el tema en la biblioteca. Si no aparece, escríbeme por WhatsApp y te lo envío.</p>
+          <div class="botones mt-6">
+            <a class="cta" href="${wa}" rel="noopener" target="_blank">Pedirlo por WhatsApp <span aria-hidden="true">→</span></a>
+            <a class="boton-secundario" href="#biblioteca">Ver la biblioteca</a>
+          </div>
+        </div>`;
+    }
+    caja.hidden = false;
+    const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    caja.scrollIntoView({ behavior: quieto ? "auto" : "smooth", block: "start" });
+
+    // Medición: qué palabras se buscan y cuáles no tienen recurso (ideas de contenido).
+    (window as unknown as Capa).dataLayer?.push({
+      event: "buscar_recurso",
+      palabra,
+      encontrado: Boolean(tarjeta),
+      recurso: tarjeta?.dataset.slug ?? "",
+      origen,
+    });
+  };
+
+  form?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!campo) return;
+    mostrar(campo.value, "formulario");
+    const p = normalizar(campo.value);
+    if (p) history.replaceState(null, "", `/recursos?g=${encodeURIComponent(p)}`);
+    caja?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-palabra-ejemplo]").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (!campo) return;
+      campo.value = b.dataset.palabraEjemplo ?? "";
+      form?.requestSubmit();
+    }),
+  );
+
+  // Llegada con ?g=CHAT (o ?palabra=CHAT): muestra el recurso directamente.
+  const params = new URLSearchParams(location.search);
+  const inicial = params.get("g") ?? params.get("palabra") ?? "";
+  if (inicial && campo) {
+    campo.value = normalizar(inicial);
+    mostrar(inicial, "url");
+  }
+</script>
 
 <style>
   .recursos-grid {
     list-style: none;
     padding: 0;
-    margin: 0;
+    margin: 2.5rem 0 0;
     display: grid;
     gap: 1.5rem;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
@@ -90,6 +271,130 @@ const schema = [
   .recursos-tarjeta .botones {
     margin-top: auto;
     padding-top: 1.5rem;
+  }
+  .recursos-tarjeta--activa {
+    outline: 2px solid var(--color-violet);
+    outline-offset: 2px;
+  }
+  .buscador {
+    max-width: 40rem;
+  }
+  .buscador-etiqueta {
+    display: block;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-soft);
+    margin-bottom: 0.5rem;
+  }
+  .buscador-fila {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .buscador-fila input {
+    flex: 1 1 14rem;
+    min-height: 3.25rem;
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-float);
+    background: rgb(7 9 13 / 0.6);
+    color: var(--color-ink);
+    font: inherit;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.15rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .buscador-fila input::placeholder {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+    color: var(--color-muted);
+  }
+  .buscador-fila input:focus-visible {
+    outline: 2px solid var(--color-electric);
+    outline-offset: 2px;
+  }
+  .buscador-fila .cta {
+    flex: 0 0 auto;
+  }
+  .buscador-ayuda {
+    margin-top: 0.875rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+    color: var(--color-soft);
+  }
+  .buscador-chip {
+    min-height: 2.25rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-ink);
+    font: inherit;
+    font-weight: 700;
+    font-size: 0.85rem;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .buscador-chip:hover,
+  .buscador-chip:focus-visible {
+    border-color: var(--color-violet);
+  }
+  .buscador-resultado {
+    max-width: 40rem;
+    margin-top: 1.5rem;
+    scroll-margin-top: 6.5rem;
+  }
+  .buscador-resultado :global(.resultado) {
+    padding: 1.5rem;
+    border-left: 3px solid var(--color-violet);
+  }
+  .buscador-resultado :global(.resultado--no) {
+    border-left-color: var(--color-muted);
+  }
+  .buscador-resultado :global(.resultado-titulo) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+  .como-pasos {
+    list-style: none;
+    padding: 0;
+    margin: 2.5rem 0 0;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  }
+  .como-paso {
+    padding: 1.5rem;
+  }
+  .como-num {
+    display: inline-grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-bottom: 0.875rem;
+    border-radius: 999px;
+    background: var(--grad-brand);
+    color: #fff;
+    font-family: var(--font-display);
+    font-weight: 800;
+  }
+  .seguir-caja {
+    padding: 2rem;
+    text-align: center;
+  }
+  .seguir-caja .botones {
+    justify-content: center;
   }
   .recursos-origen {
     font-size: 0.875rem;

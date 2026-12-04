@@ -5,6 +5,7 @@ Desde el 17/11/2026, cada recurso que se ofrece en un CTA («Comenta FLUJO…»)
 - **Página del recurso:** `https://soyluisflores.es/recursos/<slug>` → es el enlace que se manda por ManyChat o WhatsApp.
 - **PDF directo:** `https://soyluisflores.es/recursos/<slug>.pdf`
 - **Todos los recursos:** `https://soyluisflores.es/recursos` (enlazada en el pie, columna «Recursos»).
+- **Buscador por palabra (04/12/2026):** en `/recursos` la persona escribe la palabra del video y ve su recurso ahí mismo, con el PDF. Enlace directo con la palabra: `https://soyluisflores.es/recursos?g=CHAT` (también vale `?palabra=`). Sirve para la bio, las historias o un único enlace de ManyChat. No distingue mayúsculas, tildes ni espacios. Si la palabra no tiene recurso, ofrece pedirlo por WhatsApp. Lee las fichas de `src/data/recursos.ts`, así que no hay nada más que mantener.
 
 La página muestra el contenido para leerlo en el celular, el botón «Descargar PDF» (sin pedir correo), la guía gratis del servicio relacionado (con su formulario y la serie de correos de `EMAIL-MARKETING.md`) y la llamada de diagnóstico.
 
@@ -26,6 +27,8 @@ La página muestra el contenido para leerlo en el celular, el botón «Descargar
 Al descargar un PDF se envía el evento `file_download` con `file_name` (el slug) y `cta_location` (ver `src/components/Medicion.astro`). En GA4 se ve qué recurso se descarga y desde dónde.
 
 Al pulsar «Copiar» en una petición se envía al `dataLayer` el evento `copiar_prompt` con `recurso` (el slug). Para verlo en GA4 hace falta una etiqueta de evento en Google Tag Manager con ese activador personalizado.
+
+Al buscar una palabra se envía al `dataLayer` el evento `buscar_recurso` con `palabra`, `encontrado` (sí o no), `recurso` (el slug) y `origen` (`url` o `formulario`). Las palabras buscadas sin recurso son ideas de contenido. Para verlo en GA4 hace falta su etiqueta en Google Tag Manager, igual que `copiar_prompt`.
 
 ## Recursos publicados
 
