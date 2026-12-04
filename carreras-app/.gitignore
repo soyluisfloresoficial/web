@@ -1,0 +1,7 @@
+.dev.vars
+node_modules
+.wrangler
+capturas
+src/static.ts
+.wrangler/verificar
+.dev.vars.verificar
