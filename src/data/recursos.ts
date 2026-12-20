@@ -34,6 +34,16 @@ export type Recurso = {
 
 export const RECURSOS: Recurso[] = [
   {
+    slug: "checklist-estafas-filtraciones",
+    titulo: "Checklist anti-estafas tras las filtraciones de datos",
+    descripcion: "Checklist gratis para protegerte tras las filtraciones de diciembre: qué hacer hoy, cómo reconocer el mensaje falso y qué hacer si ya hiciste clic.",
+    formato: "Checklist",
+    origen: "Video «Ciberataques antes de Navidad»",
+    palabraClave: "ESTAFA",
+    servicio: "consultoria-ia",
+    fecha: "2026-12-20",
+  },
+  {
     slug: "plantilla-prompt-negocio",
     titulo: "Plantilla de prompt con contexto para tu negocio",
     descripcion: "Plantilla gratis para que ChatGPT o cualquier IA deje de darte respuestas genéricas: bloque de contexto, prompt de una tarea y checklist de revisión.",

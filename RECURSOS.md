@@ -34,6 +34,7 @@ Al buscar una palabra se envía al `dataLayer` el evento `buscar_recurso` con `p
 
 | Recurso | Palabra | Origen | Página |
 |---|---|---|---|
+| Checklist anti-estafas tras las filtraciones de datos | ESTAFA | Video «Ciberataques antes de Navidad» | `/recursos/checklist-estafas-filtraciones` |
 | Tu agente de IA para WhatsApp, paso a paso | WHATSAPP | Reel 01 | `/recursos/guia-agente-whatsapp` |
 | 25 puntos para que tu web venda | WEB | Reel 02 | `/recursos/checklist-web` |
 | Tu CRM conectado a WhatsApp en una semana | CRM | Reel 03 | `/recursos/guia-crm-whatsapp` |
