@@ -10,15 +10,15 @@
 import { AbsoluteFill, Audio, Freeze, Img, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { COLOR, CURVA, DEGRADADO, FUENTE, cargarFuentes } from "../marca";
 import { prog } from "../util";
-import subtitulos from "./subtitulos/ciber-navidad.json";
+import subtitulos from "./subtitulos/ciber-navidad-v2.json";
 
 type Palabra = { text: string; startMs: number; endMs: number };
 const PAL = subtitulos as Palabra[];
 export const FPS = 30;
 const f = (ms: number) => Math.round((ms / 1000) * FPS);
-const AVATAR = "medios/ciber-avatar.mp4";
+const AVATAR = "medios/ciber-avatar-v2.mp4";
 const FIN_AVATAR = f(57866);
-export const DURACION_CIBER = f(57320 + 1300);
+export const DURACION_CIBER = f(PAL[PAL.length - 1].endMs + 1300);
 const CORAL = COLOR.peligro;
 const MENTA = COLOR.cta;
 
@@ -30,21 +30,25 @@ const en = (txt: string, desdeMs = 0) => {
   return f(w.startMs);
 };
 
+/** Inicio (ms) de cada escena, por la posición de su primera palabra en el guion: al cambiar de voz se recalcula solo. */
+const INICIO = {gancho: 0, ola: 13, redsys: 28, renfe: 44, gls: 53, hacienda: 61, peligro: 71, tres: 92, uno: 98, dos: 113, tresb: 129, ayuda: 148, cta: 162} as const;
+const T = Object.fromEntries(Object.entries(INICIO).map(([id, i]) => [id, i === 0 ? 0 : PAL[i].startMs])) as Record<keyof typeof INICIO, number>;
+
 /** Escenas: inicio de la frase (ms) y 2 fotogramas antes para que la imagen cambie con la voz. */
 const ESCENAS = [
-  { id: "gancho", ms: 0, avatar: true, capitulo: "" },
-  { id: "ola", ms: 3580, avatar: false, capitulo: "01 · LA OLA DE DICIEMBRE" },
-  { id: "redsys", ms: 10240, avatar: false, capitulo: "02 · PAGOS CON TARJETA" },
-  { id: "renfe", ms: 15420, avatar: false, capitulo: "03 · CUENTAS DE VIAJEROS" },
-  { id: "gls", ms: 19200, avatar: false, capitulo: "04 · ENVÍOS" },
-  { id: "hacienda", ms: 23240, avatar: false, capitulo: "05 · AGENCIA TRIBUTARIA" },
-  { id: "peligro", ms: 26200, avatar: false, capitulo: "06 · EL RIESGO REAL" },
-  { id: "tres", ms: 31500, avatar: true, capitulo: "" },
-  { id: "uno", ms: 32760, avatar: false, capitulo: "PASO 1 · CONTRASEÑAS" },
-  { id: "dos", ms: 36540, avatar: false, capitulo: "PASO 2 · TU TARJETA" },
-  { id: "tresb", ms: 40580, avatar: false, capitulo: "PASO 3 · NINGÚN ENLACE" },
-  { id: "ayuda", ms: 45520, avatar: false, capitulo: "SI TIENES DUDAS" },
-  { id: "cta", ms: 50040, avatar: true, capitulo: "" },
+  { id: "gancho", ms: T.gancho, avatar: true, capitulo: "" },
+  { id: "ola", ms: T.ola, avatar: false, capitulo: "01 · LA OLA DE DICIEMBRE" },
+  { id: "redsys", ms: T.redsys, avatar: false, capitulo: "02 · PAGOS CON TARJETA" },
+  { id: "renfe", ms: T.renfe, avatar: false, capitulo: "03 · CUENTAS DE VIAJEROS" },
+  { id: "gls", ms: T.gls, avatar: false, capitulo: "04 · ENVÍOS" },
+  { id: "hacienda", ms: T.hacienda, avatar: false, capitulo: "05 · AGENCIA TRIBUTARIA" },
+  { id: "peligro", ms: T.peligro, avatar: false, capitulo: "06 · EL RIESGO REAL" },
+  { id: "tres", ms: T.tres, avatar: true, capitulo: "" },
+  { id: "uno", ms: T.uno, avatar: false, capitulo: "PASO 1 · CONTRASEÑAS" },
+  { id: "dos", ms: T.dos, avatar: false, capitulo: "PASO 2 · TU TARJETA" },
+  { id: "tresb", ms: T.tresb, avatar: false, capitulo: "PASO 3 · NINGÚN ENLACE" },
+  { id: "ayuda", ms: T.ayuda, avatar: false, capitulo: "SI TIENES DUDAS" },
+  { id: "cta", ms: T.cta, avatar: true, capitulo: "" },
 ].map((e, i, a) => ({ ...e, desde: Math.max(0, f(e.ms) - 2), hasta: i + 1 < a.length ? f(a[i + 1].ms) - 2 : DURACION_CIBER }));
 
 /* ---------------- piezas comunes ---------------- */
@@ -143,10 +147,10 @@ function Gancho() {
 function Ola({ desde }: { desde: number }) {
   const rel = (ms: number) => ms - desde;
   const items = [
-    { n: "Redsys", fecha: "Hecho público el 14/12", w: en("redsys", 3580) },
-    { n: "Agencia Tributaria", fecha: "Comunicado el 17/12", w: en("agencia", 3580) },
-    { n: "Renfe", fecha: "Avisos desde el 18/12", w: en("renfe", 3580) },
-    { n: "GLS", fecha: "Comunicado el 18/12", w: en("gls", 3580) },
+    { n: "Redsys", fecha: "Hecho público el 14/12", w: en("redsys", T.ola) },
+    { n: "Agencia Tributaria", fecha: "Comunicado el 17/12", w: en("agencia", T.ola) },
+    { n: "Renfe", fecha: "Avisos desde el 18/12", w: en("renfe", T.ola) },
+    { n: "GLS", fecha: "Comunicado el 18/12", w: en("gls", T.ola) },
   ];
   return (
     <AbsoluteFill>
@@ -179,9 +183,9 @@ function Redsys({ desde }: { desde: number }) {
       <Foto src="medios/ciber-compra.png" />
       <Panel titulo="Redsys · datos de tarjetas en compras online" top={500}>
         <Fila desde={2} icono="#" texto="Número de tarjeta" valor="•••• •••• •••• ••••" color={COLOR.cian} />
-        <Fila desde={r(en("tarjetas", 10240))} icono="⏱" texto="Caducidad" valor="•• / ••" color={COLOR.cian} />
-        <Fila desde={r(en("tarjetas", 10240)) + 8} icono="✱" texto="Código de seguridad" valor="•••" color={COLOR.cian} />
-        <Contador desde={r(en("ocu", 13000))} />
+        <Fila desde={r(en("tarjetas", T.redsys))} icono="⏱" texto="Caducidad" valor="•• / ••" color={COLOR.cian} />
+        <Fila desde={r(en("tarjetas", T.redsys)) + 8} icono="✱" texto="Código de seguridad" valor="•••" color={COLOR.cian} />
+        <Contador desde={r(en("ocu", T.redsys))} />
       </Panel>
     </AbsoluteFill>
   );
@@ -194,8 +198,8 @@ function Renfe({ desde }: { desde: number }) {
       <Foto src="medios/ciber-tren.png" />
       <Panel titulo="Renfe · datos de clientes expuestos" top={560}>
         <Fila desde={2} icono="@" texto="Correo electrónico" valor="l•••••@••••.com" color={COLOR.violeta} />
-        <Fila desde={r(en("telefonos", 15420))} icono="☎" texto="Teléfono" valor="6•• ••• •••" color={COLOR.violeta} />
-        <Fila desde={r(en("contrasenas", 15420))} icono="▣" texto="Contraseña" valor="cifrada · ••••••••••" color={COLOR.violeta} tag={{ t: "CÁMBIALA", c: MENTA }} />
+        <Fila desde={r(en("telefonos", T.renfe))} icono="☎" texto="Teléfono" valor="6•• ••• •••" color={COLOR.violeta} />
+        <Fila desde={r(en("contrasenas", T.renfe))} icono="▣" texto="Contraseña" valor="cifrada · ••••••••••" color={COLOR.violeta} tag={{ t: "CÁMBIALA", c: MENTA }} />
       </Panel>
     </AbsoluteFill>
   );
@@ -208,8 +212,8 @@ function Gls({ desde }: { desde: number }) {
       <Foto src="medios/ciber-paquete.png" />
       <Panel titulo="GLS · datos de destinatarios" top={560}>
         <Fila desde={2} icono="A" texto="Nombre" valor="L•••• M••••" color={COLOR.cian} />
-        <Fila desde={r(en("direcciones", 19200))} icono="⌂" texto="Dirección" valor="C/ •••••••, ••" color={COLOR.cian} />
-        <Fila desde={r(en("telefonos", 19200))} icono="☎" texto="Teléfono" valor="6•• ••• •••" color={COLOR.cian} />
+        <Fila desde={r(en("direcciones", T.gls))} icono="⌂" texto="Dirección" valor="C/ •••••••, ••" color={COLOR.cian} />
+        <Fila desde={r(en("telefonos", T.gls))} icono="☎" texto="Teléfono" valor="6•• ••• •••" color={COLOR.cian} />
       </Panel>
     </AbsoluteFill>
   );
@@ -262,8 +266,8 @@ function Peligro({ desde }: { desde: number }) {
       <Foto src="medios/ciber-movil.png" oscuro={0.5} />
       <div style={{ position: "absolute", left: 0, right: 0, top: 380, textAlign: "center", fontFamily: FUENTE.texto, fontWeight: 600, fontSize: 22, letterSpacing: "0.16em", color: COLOR.suave }}>MENSAJES · EJEMPLO FICTICIO</div>
       <Burbuja desde={4} top={440} texto="Hola, Laura. Tu paquete no pudo entregarse. Paga 1,99 € para reprogramar:" enlace="entrega-envio.info" />
-      <Burbuja desde={r(en("banco", 26200))} top={720} texto="Banco: detectamos un acceso inusual a tu tarjeta. Verifícala aquí:" enlace="seguridad-tarjeta.net" />
-      <Sello desde={r(en("real", 26200))} texto="PARECE REAL. ES FALSO" top={1010} />
+      <Burbuja desde={r(en("banco", T.peligro))} top={720} texto="Banco: detectamos un acceso inusual a tu tarjeta. Verifícala aquí:" enlace="seguridad-tarjeta.net" />
+      <Sello desde={r(en("real", T.peligro))} texto="PARECE REAL. ES FALSO" top={1010} />
     </AbsoluteFill>
   );
 }
@@ -283,10 +287,10 @@ function Tres() {
 function Uno({ desde }: { desde: number }) {
   const fr = useCurrentFrame();
   const r = (x: number) => x - desde;
-  const tipeo = r(en("contrasena", 32760));
+  const tipeo = r(en("contrasena", T.uno));
   const n = Math.floor(interpolate(fr, [tipeo, tipeo + 30], [0, 14], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }));
   const fuerza = interpolate(fr, [tipeo, tipeo + 30], [0.1, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const ok = prog(fr, r(en("cualquier", 32760)), 8, CURVA.impacto);
+  const ok = prog(fr, r(en("cualquier", T.uno)), 8, CURVA.impacto);
   return (
     <AbsoluteFill>
       <Foto src="medios/ciber-tren.png" blur={8} oscuro={0.6} />
@@ -310,8 +314,8 @@ function Uno({ desde }: { desde: number }) {
 function Dos({ desde }: { desde: number }) {
   const fr = useCurrentFrame();
   const r = (x: number) => x - desde;
-  const raro = r(en("raro", 36540));
-  const banco = r(en("banco", 38000));
+  const raro = r(en("raro", T.dos));
+  const banco = r(en("banco", T.dos));
   const pulso = fr > banco ? 1 + 0.04 * Math.sin((fr - banco) / 3) : 1;
   const b = prog(fr, banco, 8, CURVA.impacto);
   return (
@@ -319,7 +323,7 @@ function Dos({ desde }: { desde: number }) {
       <Foto src="medios/ciber-compra.png" blur={8} oscuro={0.6} />
       <Panel titulo="Movimientos de tu tarjeta · ejemplo" top={500}>
         <Fila desde={2} icono="−" texto="Supermercado" valor="−42,15 €" color={COLOR.cian} />
-        <Fila desde={r(en("movimientos", 36540))} icono="−" texto="Gasolinera" valor="−58,00 €" color={COLOR.cian} />
+        <Fila desde={r(en("movimientos", T.dos))} icono="−" texto="Gasolinera" valor="−58,00 €" color={COLOR.cian} />
         <Fila desde={raro} icono="?" texto="Cargo que no reconoces" valor="−49,90 €" color={CORAL} tag={{ t: "RARO", c: CORAL }} />
         <div style={{ marginTop: 10, display: "flex", justifyContent: "center", opacity: b, transform: `scale(${pulso})` }}>
           <span style={{ padding: "18px 40px", borderRadius: 999, background: MENTA, color: COLOR.base, fontFamily: FUENTE.display, fontWeight: 800, fontSize: 36 }}>Llamar a mi banco</span>
@@ -332,8 +336,8 @@ function Dos({ desde }: { desde: number }) {
 function TresB({ desde }: { desde: number }) {
   const fr = useCurrentFrame();
   const r = (x: number) => x - desde;
-  const tacha = prog(fr, r(en("abras", 40580)), 8, CURVA.impacto);
-  const entra = r(en("entra", 43000));
+  const tacha = prog(fr, r(en("abras", T.tresb)), 8, CURVA.impacto);
+  const entra = r(en("entra", T.tresb));
   const web = "Escribe tú la dirección oficial";
   const n = Math.floor(interpolate(fr, [entra + 4, entra + 34], [0, web.length], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }));
   const nav = prog(fr, entra, 10, CURVA.impacto);
@@ -342,7 +346,7 @@ function TresB({ desde }: { desde: number }) {
       <Foto src="medios/ciber-movil.png" blur={8} oscuro={0.6} />
       <Burbuja desde={0} top={470} texto="Tu envío está retenido. Confirma la entrega:" enlace="paquete-entrega.co" />
       <div style={{ position: "absolute", left: 140, right: 140, top: 640, height: 10, borderRadius: 8, background: CORAL, transform: `scaleX(${tacha}) rotate(-4deg)`, transformOrigin: "left center", boxShadow: `0 0 30px ${CORAL}` }} />
-      <Sello desde={r(en("abras", 40580))} texto="NO HAGAS CLIC" top={720} rot={-4} />
+      <Sello desde={r(en("abras", T.tresb))} texto="NO HAGAS CLIC" top={720} rot={-4} />
       <div style={{ position: "absolute", left: 90, right: 90, top: 920, opacity: nav, transform: `translateY(${(1 - nav) * 30}px)` }}>
         <div style={{ borderRadius: 24, background: "rgb(11 18 32 / 0.92)", border: "1px solid rgb(255 255 255 / 0.12)", padding: 22, boxShadow: "0 30px 60px rgb(0 0 0 / 0.5)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 20px", borderRadius: 14, background: "#111927", border: `2px solid ${MENTA}` }}>
@@ -361,7 +365,7 @@ function TresB({ desde }: { desde: number }) {
 
 function Ayuda() {
   const fr = useCurrentFrame();
-  const e = prog(fr, 4, 10, CURVA.impacto);
+  const e = prog(fr, 0, 8, CURVA.impacto);
   const brillo = 0.5 + 0.5 * Math.sin(fr / 6);
   return (
     <AbsoluteFill>
@@ -380,10 +384,10 @@ function Cta({ desde }: { desde: number }) {
   const fr = useCurrentFrame();
   const r = (x: number) => x - desde;
   const caja = prog(fr, 2, 10, CURVA.impacto);
-  const t = r(en("palabra", 50040));
+  const t = r(en("palabra", T.cta));
   const palabra = "ESTAFA";
   const n = Math.floor(interpolate(fr, [t + 4, t + 18], [0, palabra.length], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }));
-  const web = prog(fr, r(en("tambien", 53000)), 10, CURVA.impacto);
+  const web = prog(fr, r(en("tambien", T.cta)), 10, CURVA.impacto);
   return (
     <AbsoluteFill>
       <div style={{ position: "absolute", left: 90, right: 90, top: 1000, opacity: caja, transform: `translateY(${(1 - caja) * 40}px)` }}>
