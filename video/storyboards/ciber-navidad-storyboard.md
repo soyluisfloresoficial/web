@@ -17,3 +17,9 @@ Composición `LF-CiberNavidad` (`src/lf/videos/CiberNavidad.tsx`). Avatar de Lui
 | 50 a 58,6 s | CTA | Avatar + comentario «ESTAFA» + «CHECKLIST GRATIS» + soyluisflores.es/recursos |
 
 Fuentes: Estrella Digital (20/12/2026), Diario de Avisos (19/12/2026), El Independiente (19/12/2026).
+
+## V2 · otra voz y otro avatar (24/12/2026)
+
+Mismo guion, escenas y datos. Avatar «Luis the podcast host» (estudio con micrófono) y voz «Luis - Voz», la más expresiva de las seis clonadas (tono de 79 a 122 Hz, frente a 81-99 Hz de la anterior). Pausas en 0,15 s, sin acelerar. El titular del gancho se ve completo desde el primer fotograma y los paneles entran ya montados.
+
+Cortes (s): 0,0, 3,1, 8,8, 13,3, 17,2, 20,9, 24,0, 29,1, 30,8, 34,5, 38,8, 43,7, 48,4. Las escenas se ligan a la posición de su primera palabra en el guion (`INICIO` en `CiberNavidad.tsx`): para otra voz basta con `herramientas/ritmo.py` y `herramientas/alinear.py`.
