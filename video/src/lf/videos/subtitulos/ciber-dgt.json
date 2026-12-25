@@ -1,0 +1,1262 @@
+[
+{
+"text": " Tus",
+"startMs": 0,
+"endMs": 200,
+"timestampMs": 100,
+"confidence": null
+},
+{
+"text": " datos",
+"startMs": 200,
+"endMs": 420,
+"timestampMs": 310,
+"confidence": null
+},
+{
+"text": " pueden",
+"startMs": 420,
+"endMs": 640,
+"timestampMs": 530,
+"confidence": null
+},
+{
+"text": " estar",
+"startMs": 640,
+"endMs": 860,
+"timestampMs": 750,
+"confidence": null
+},
+{
+"text": " en",
+"startMs": 860,
+"endMs": 1020,
+"timestampMs": 940,
+"confidence": null
+},
+{
+"text": " manos",
+"startMs": 1020,
+"endMs": 1160,
+"timestampMs": 1090,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 1160,
+"endMs": 1360,
+"timestampMs": 1260,
+"confidence": null
+},
+{
+"text": " estafadores.",
+"startMs": 1360,
+"endMs": 1840,
+"timestampMs": 1600,
+"confidence": null
+},
+{
+"text": " El",
+"startMs": 2040,
+"endMs": 2140,
+"timestampMs": 2090,
+"confidence": null
+},
+{
+"text": " último",
+"startMs": 2140,
+"endMs": 2360,
+"timestampMs": 2250,
+"confidence": null
+},
+{
+"text": " golpe:",
+"startMs": 2360,
+"endMs": 2700,
+"timestampMs": 2530,
+"confidence": null
+},
+{
+"text": " la",
+"startMs": 2900,
+"endMs": 3020,
+"timestampMs": 2960,
+"confidence": null
+},
+{
+"text": " DGT.",
+"startMs": 3020,
+"endMs": 3460,
+"timestampMs": 3240,
+"confidence": null
+},
+{
+"text": " El",
+"startMs": 3620,
+"endMs": 3680,
+"timestampMs": 3650,
+"confidence": null
+},
+{
+"text": " 21",
+"startMs": 3680,
+"endMs": 4060,
+"timestampMs": 3870,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 4060,
+"endMs": 4300,
+"timestampMs": 4180,
+"confidence": null
+},
+{
+"text": " diciembre",
+"startMs": 4300,
+"endMs": 4600,
+"timestampMs": 4450,
+"confidence": null
+},
+{
+"text": " confirmó",
+"startMs": 4600,
+"endMs": 5020,
+"timestampMs": 4810,
+"confidence": null
+},
+{
+"text": " un",
+"startMs": 5020,
+"endMs": 5160,
+"timestampMs": 5090,
+"confidence": null
+},
+{
+"text": " incidente",
+"startMs": 5160,
+"endMs": 5540,
+"timestampMs": 5350,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 5540,
+"endMs": 5680,
+"timestampMs": 5610,
+"confidence": null
+},
+{
+"text": " ciberseguridad",
+"startMs": 5680,
+"endMs": 6360,
+"timestampMs": 6020,
+"confidence": null
+},
+{
+"text": " y",
+"startMs": 6360,
+"endMs": 6680,
+"timestampMs": 6520,
+"confidence": null
+},
+{
+"text": " limitó",
+"startMs": 6680,
+"endMs": 6920,
+"timestampMs": 6800,
+"confidence": null
+},
+{
+"text": " su",
+"startMs": 6920,
+"endMs": 7040,
+"timestampMs": 6980,
+"confidence": null
+},
+{
+"text": " aplicación",
+"startMs": 7040,
+"endMs": 7600,
+"timestampMs": 7320,
+"confidence": null
+},
+{
+"text": " y",
+"startMs": 7600,
+"endMs": 7820,
+"timestampMs": 7710,
+"confidence": null
+},
+{
+"text": " su",
+"startMs": 7820,
+"endMs": 7940,
+"timestampMs": 7880,
+"confidence": null
+},
+{
+"text": " sede",
+"startMs": 7940,
+"endMs": 8060,
+"timestampMs": 8000,
+"confidence": null
+},
+{
+"text": " electrónica.",
+"startMs": 8060,
+"endMs": 8600,
+"timestampMs": 8330,
+"confidence": null
+},
+{
+"text": " No",
+"startMs": 8720,
+"endMs": 8820,
+"timestampMs": 8770,
+"confidence": null
+},
+{
+"text": " ha",
+"startMs": 8820,
+"endMs": 8920,
+"timestampMs": 8870,
+"confidence": null
+},
+{
+"text": " dicho",
+"startMs": 8920,
+"endMs": 9040,
+"timestampMs": 8980,
+"confidence": null
+},
+{
+"text": " si",
+"startMs": 9040,
+"endMs": 9180,
+"timestampMs": 9110,
+"confidence": null
+},
+{
+"text": " hay",
+"startMs": 9180,
+"endMs": 9300,
+"timestampMs": 9240,
+"confidence": null
+},
+{
+"text": " datos",
+"startMs": 9300,
+"endMs": 9500,
+"timestampMs": 9400,
+"confidence": null
+},
+{
+"text": " robados.",
+"startMs": 9500,
+"endMs": 10060,
+"timestampMs": 9780,
+"confidence": null
+},
+{
+"text": " Y",
+"startMs": 10060,
+"endMs": 10260,
+"timestampMs": 10160,
+"confidence": null
+},
+{
+"text": " no",
+"startMs": 10260,
+"endMs": 10380,
+"timestampMs": 10320,
+"confidence": null
+},
+{
+"text": " es",
+"startMs": 10380,
+"endMs": 10480,
+"timestampMs": 10430,
+"confidence": null
+},
+{
+"text": " la",
+"startMs": 10480,
+"endMs": 10660,
+"timestampMs": 10570,
+"confidence": null
+},
+{
+"text": " única.",
+"startMs": 10660,
+"endMs": 10940,
+"timestampMs": 10800,
+"confidence": null
+},
+{
+"text": " Redsys,",
+"startMs": 11300,
+"endMs": 11660,
+"timestampMs": 11480,
+"confidence": null
+},
+{
+"text": " Renfe,",
+"startMs": 11840,
+"endMs": 12260,
+"timestampMs": 12050,
+"confidence": null
+},
+{
+"text": " GLS",
+"startMs": 12500,
+"endMs": 13080,
+"timestampMs": 12790,
+"confidence": null
+},
+{
+"text": " y",
+"startMs": 13080,
+"endMs": 13200,
+"timestampMs": 13140,
+"confidence": null
+},
+{
+"text": " la",
+"startMs": 13200,
+"endMs": 13320,
+"timestampMs": 13260,
+"confidence": null
+},
+{
+"text": " Agencia",
+"startMs": 13320,
+"endMs": 13540,
+"timestampMs": 13430,
+"confidence": null
+},
+{
+"text": " Tributaria",
+"startMs": 13540,
+"endMs": 14040,
+"timestampMs": 13790,
+"confidence": null
+},
+{
+"text": " también",
+"startMs": 14040,
+"endMs": 14280,
+"timestampMs": 14160,
+"confidence": null
+},
+{
+"text": " han",
+"startMs": 14280,
+"endMs": 14500,
+"timestampMs": 14390,
+"confidence": null
+},
+{
+"text": " comunicado",
+"startMs": 14500,
+"endMs": 14860,
+"timestampMs": 14680,
+"confidence": null
+},
+{
+"text": " incidentes",
+"startMs": 14860,
+"endMs": 15400,
+"timestampMs": 15130,
+"confidence": null
+},
+{
+"text": " este",
+"startMs": 15400,
+"endMs": 15580,
+"timestampMs": 15490,
+"confidence": null
+},
+{
+"text": " mes.",
+"startMs": 15580,
+"endMs": 15780,
+"timestampMs": 15680,
+"confidence": null
+},
+{
+"text": " ¿Y",
+"startMs": 15840,
+"endMs": 15980,
+"timestampMs": 15910,
+"confidence": null
+},
+{
+"text": " la",
+"startMs": 15980,
+"endMs": 16140,
+"timestampMs": 16060,
+"confidence": null
+},
+{
+"text": " inteligencia",
+"startMs": 16140,
+"endMs": 16520,
+"timestampMs": 16330,
+"confidence": null
+},
+{
+"text": " artificial?",
+"startMs": 16520,
+"endMs": 16940,
+"timestampMs": 16730,
+"confidence": null
+},
+{
+"text": " El",
+"startMs": 17120,
+"endMs": 17300,
+"timestampMs": 17210,
+"confidence": null
+},
+{
+"text": " director",
+"startMs": 17300,
+"endMs": 17620,
+"timestampMs": 17460,
+"confidence": null
+},
+{
+"text": " del",
+"startMs": 17620,
+"endMs": 17800,
+"timestampMs": 17710,
+"confidence": null
+},
+{
+"text": " INCIBE",
+"startMs": 17800,
+"endMs": 18300,
+"timestampMs": 18050,
+"confidence": null
+},
+{
+"text": " dice",
+"startMs": 18300,
+"endMs": 18560,
+"timestampMs": 18430,
+"confidence": null
+},
+{
+"text": " que",
+"startMs": 18560,
+"endMs": 18720,
+"timestampMs": 18640,
+"confidence": null
+},
+{
+"text": " está",
+"startMs": 18720,
+"endMs": 18880,
+"timestampMs": 18800,
+"confidence": null
+},
+{
+"text": " destapando",
+"startMs": 18880,
+"endMs": 19420,
+"timestampMs": 19150,
+"confidence": null
+},
+{
+"text": " los",
+"startMs": 19420,
+"endMs": 19580,
+"timestampMs": 19500,
+"confidence": null
+},
+{
+"text": " fallos",
+"startMs": 19580,
+"endMs": 19780,
+"timestampMs": 19680,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 19780,
+"endMs": 19900,
+"timestampMs": 19840,
+"confidence": null
+},
+{
+"text": " las",
+"startMs": 19900,
+"endMs": 20020,
+"timestampMs": 19960,
+"confidence": null
+},
+{
+"text": " webs",
+"startMs": 20020,
+"endMs": 20200,
+"timestampMs": 20110,
+"confidence": null
+},
+{
+"text": " atacadas.",
+"startMs": 20200,
+"endMs": 20720,
+"timestampMs": 20460,
+"confidence": null
+},
+{
+"text": " Pero",
+"startMs": 20800,
+"endMs": 21020,
+"timestampMs": 20910,
+"confidence": null
+},
+{
+"text": " en",
+"startMs": 21020,
+"endMs": 21260,
+"timestampMs": 21140,
+"confidence": null
+},
+{
+"text": " el",
+"startMs": 21260,
+"endMs": 21380,
+"timestampMs": 21320,
+"confidence": null
+},
+{
+"text": " caso",
+"startMs": 21380,
+"endMs": 21600,
+"timestampMs": 21490,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 21600,
+"endMs": 21740,
+"timestampMs": 21670,
+"confidence": null
+},
+{
+"text": " la",
+"startMs": 21740,
+"endMs": 21860,
+"timestampMs": 21800,
+"confidence": null
+},
+{
+"text": " DGT,",
+"startMs": 21860,
+"endMs": 22420,
+"timestampMs": 22140,
+"confidence": null
+},
+{
+"text": " todavía",
+"startMs": 22420,
+"endMs": 22860,
+"timestampMs": 22640,
+"confidence": null
+},
+{
+"text": " no",
+"startMs": 22860,
+"endMs": 23100,
+"timestampMs": 22980,
+"confidence": null
+},
+{
+"text": " está",
+"startMs": 23100,
+"endMs": 23240,
+"timestampMs": 23170,
+"confidence": null
+},
+{
+"text": " confirmado.",
+"startMs": 23240,
+"endMs": 23820,
+"timestampMs": 23530,
+"confidence": null
+},
+{
+"text": " Lo",
+"startMs": 23940,
+"endMs": 24080,
+"timestampMs": 24010,
+"confidence": null
+},
+{
+"text": " peligroso",
+"startMs": 24080,
+"endMs": 24540,
+"timestampMs": 24310,
+"confidence": null
+},
+{
+"text": " viene",
+"startMs": 24540,
+"endMs": 24700,
+"timestampMs": 24620,
+"confidence": null
+},
+{
+"text": " ahora:",
+"startMs": 24700,
+"endMs": 25020,
+"timestampMs": 24860,
+"confidence": null
+},
+{
+"text": " mensajes",
+"startMs": 25180,
+"endMs": 25580,
+"timestampMs": 25380,
+"confidence": null
+},
+{
+"text": " falsos",
+"startMs": 25580,
+"endMs": 25960,
+"timestampMs": 25770,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 25960,
+"endMs": 26140,
+"timestampMs": 26050,
+"confidence": null
+},
+{
+"text": " multas,",
+"startMs": 26140,
+"endMs": 26660,
+"timestampMs": 26400,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 26800,
+"endMs": 26940,
+"timestampMs": 26870,
+"confidence": null
+},
+{
+"text": " paquetes",
+"startMs": 26940,
+"endMs": 27400,
+"timestampMs": 27170,
+"confidence": null
+},
+{
+"text": " y",
+"startMs": 27400,
+"endMs": 27560,
+"timestampMs": 27480,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 27560,
+"endMs": 27700,
+"timestampMs": 27630,
+"confidence": null
+},
+{
+"text": " tu",
+"startMs": 27700,
+"endMs": 27820,
+"timestampMs": 27760,
+"confidence": null
+},
+{
+"text": " banco.",
+"startMs": 27820,
+"endMs": 28080,
+"timestampMs": 27950,
+"confidence": null
+},
+{
+"text": " Tres",
+"startMs": 28180,
+"endMs": 28420,
+"timestampMs": 28300,
+"confidence": null
+},
+{
+"text": " cosas",
+"startMs": 28420,
+"endMs": 28660,
+"timestampMs": 28540,
+"confidence": null
+},
+{
+"text": " que",
+"startMs": 28660,
+"endMs": 28860,
+"timestampMs": 28760,
+"confidence": null
+},
+{
+"text": " puedes",
+"startMs": 28860,
+"endMs": 29040,
+"timestampMs": 28950,
+"confidence": null
+},
+{
+"text": " hacer",
+"startMs": 29040,
+"endMs": 29260,
+"timestampMs": 29150,
+"confidence": null
+},
+{
+"text": " hoy.",
+"startMs": 29260,
+"endMs": 29460,
+"timestampMs": 29360,
+"confidence": null
+},
+{
+"text": " Uno:",
+"startMs": 29460,
+"endMs": 29800,
+"timestampMs": 29630,
+"confidence": null
+},
+{
+"text": " no",
+"startMs": 29920,
+"endMs": 30080,
+"timestampMs": 30000,
+"confidence": null
+},
+{
+"text": " pagues",
+"startMs": 30080,
+"endMs": 30360,
+"timestampMs": 30220,
+"confidence": null
+},
+{
+"text": " una",
+"startMs": 30360,
+"endMs": 30580,
+"timestampMs": 30470,
+"confidence": null
+},
+{
+"text": " multa",
+"startMs": 30580,
+"endMs": 30880,
+"timestampMs": 30730,
+"confidence": null
+},
+{
+"text": " desde",
+"startMs": 30880,
+"endMs": 31020,
+"timestampMs": 30950,
+"confidence": null
+},
+{
+"text": " un",
+"startMs": 31020,
+"endMs": 31220,
+"timestampMs": 31120,
+"confidence": null
+},
+{
+"text": " enlace.",
+"startMs": 31220,
+"endMs": 31520,
+"timestampMs": 31370,
+"confidence": null
+},
+{
+"text": " Entra",
+"startMs": 31660,
+"endMs": 31960,
+"timestampMs": 31810,
+"confidence": null
+},
+{
+"text": " tú",
+"startMs": 31960,
+"endMs": 32120,
+"timestampMs": 32040,
+"confidence": null
+},
+{
+"text": " en",
+"startMs": 32120,
+"endMs": 32240,
+"timestampMs": 32180,
+"confidence": null
+},
+{
+"text": " la",
+"startMs": 32240,
+"endMs": 32320,
+"timestampMs": 32280,
+"confidence": null
+},
+{
+"text": " web",
+"startMs": 32320,
+"endMs": 32500,
+"timestampMs": 32410,
+"confidence": null
+},
+{
+"text": " oficial.",
+"startMs": 32500,
+"endMs": 32860,
+"timestampMs": 32680,
+"confidence": null
+},
+{
+"text": " Dos:",
+"startMs": 33080,
+"endMs": 33320,
+"timestampMs": 33200,
+"confidence": null
+},
+{
+"text": " cambia",
+"startMs": 33580,
+"endMs": 33720,
+"timestampMs": 33650,
+"confidence": null
+},
+{
+"text": " las",
+"startMs": 33720,
+"endMs": 33880,
+"timestampMs": 33800,
+"confidence": null
+},
+{
+"text": " contraseñas",
+"startMs": 33880,
+"endMs": 34340,
+"timestampMs": 34110,
+"confidence": null
+},
+{
+"text": " que",
+"startMs": 34340,
+"endMs": 34620,
+"timestampMs": 34480,
+"confidence": null
+},
+{
+"text": " repites,",
+"startMs": 34620,
+"endMs": 35000,
+"timestampMs": 34810,
+"confidence": null
+},
+{
+"text": " empezando",
+"startMs": 35280,
+"endMs": 35560,
+"timestampMs": 35420,
+"confidence": null
+},
+{
+"text": " por",
+"startMs": 35560,
+"endMs": 35700,
+"timestampMs": 35630,
+"confidence": null
+},
+{
+"text": " la",
+"startMs": 35700,
+"endMs": 35820,
+"timestampMs": 35760,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 35820,
+"endMs": 35960,
+"timestampMs": 35890,
+"confidence": null
+},
+{
+"text": " Renfe.",
+"startMs": 35960,
+"endMs": 36220,
+"timestampMs": 36090,
+"confidence": null
+},
+{
+"text": " Tres:",
+"startMs": 36380,
+"endMs": 36680,
+"timestampMs": 36530,
+"confidence": null
+},
+{
+"text": " lleva",
+"startMs": 36840,
+"endMs": 37040,
+"timestampMs": 36940,
+"confidence": null
+},
+{
+"text": " el",
+"startMs": 37040,
+"endMs": 37200,
+"timestampMs": 37120,
+"confidence": null
+},
+{
+"text": " carné",
+"startMs": 37200,
+"endMs": 37440,
+"timestampMs": 37320,
+"confidence": null
+},
+{
+"text": " físico",
+"startMs": 37440,
+"endMs": 37860,
+"timestampMs": 37650,
+"confidence": null
+},
+{
+"text": " y",
+"startMs": 37860,
+"endMs": 38120,
+"timestampMs": 37990,
+"confidence": null
+},
+{
+"text": " revisa",
+"startMs": 38120,
+"endMs": 38340,
+"timestampMs": 38230,
+"confidence": null
+},
+{
+"text": " los",
+"startMs": 38340,
+"endMs": 38540,
+"timestampMs": 38440,
+"confidence": null
+},
+{
+"text": " movimientos",
+"startMs": 38540,
+"endMs": 38920,
+"timestampMs": 38730,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 38920,
+"endMs": 39080,
+"timestampMs": 39000,
+"confidence": null
+},
+{
+"text": " tu",
+"startMs": 39080,
+"endMs": 39220,
+"timestampMs": 39150,
+"confidence": null
+},
+{
+"text": " tarjeta.",
+"startMs": 39220,
+"endMs": 39600,
+"timestampMs": 39410,
+"confidence": null
+},
+{
+"text": " Y",
+"startMs": 39700,
+"endMs": 39820,
+"timestampMs": 39760,
+"confidence": null
+},
+{
+"text": " si",
+"startMs": 39820,
+"endMs": 39940,
+"timestampMs": 39880,
+"confidence": null
+},
+{
+"text": " tienes",
+"startMs": 39940,
+"endMs": 40160,
+"timestampMs": 40050,
+"confidence": null
+},
+{
+"text": " dudas,",
+"startMs": 40160,
+"endMs": 40740,
+"timestampMs": 40450,
+"confidence": null
+},
+{
+"text": " llama",
+"startMs": 40840,
+"endMs": 40940,
+"timestampMs": 40890,
+"confidence": null
+},
+{
+"text": " gratis",
+"startMs": 40940,
+"endMs": 41480,
+"timestampMs": 41210,
+"confidence": null
+},
+{
+"text": " al",
+"startMs": 41480,
+"endMs": 41660,
+"timestampMs": 41570,
+"confidence": null
+},
+{
+"text": " 017.",
+"startMs": 41660,
+"endMs": 42380,
+"timestampMs": 42020,
+"confidence": null
+},
+{
+"text": " Comenta",
+"startMs": 42640,
+"endMs": 42880,
+"timestampMs": 42760,
+"confidence": null
+},
+{
+"text": " la",
+"startMs": 42880,
+"endMs": 43000,
+"timestampMs": 42940,
+"confidence": null
+},
+{
+"text": " palabra",
+"startMs": 43000,
+"endMs": 43300,
+"timestampMs": 43150,
+"confidence": null
+},
+{
+"text": " ESTAFA",
+"startMs": 43300,
+"endMs": 43700,
+"timestampMs": 43500,
+"confidence": null
+},
+{
+"text": " y",
+"startMs": 43700,
+"endMs": 43920,
+"timestampMs": 43810,
+"confidence": null
+},
+{
+"text": " te",
+"startMs": 43920,
+"endMs": 44080,
+"timestampMs": 44000,
+"confidence": null
+},
+{
+"text": " envío",
+"startMs": 44080,
+"endMs": 44260,
+"timestampMs": 44170,
+"confidence": null
+},
+{
+"text": " la",
+"startMs": 44260,
+"endMs": 44420,
+"timestampMs": 44340,
+"confidence": null
+},
+{
+"text": " checklist",
+"startMs": 44420,
+"endMs": 44720,
+"timestampMs": 44570,
+"confidence": null
+},
+{
+"text": " gratis.",
+"startMs": 44720,
+"endMs": 45200,
+"timestampMs": 44960,
+"confidence": null
+},
+{
+"text": " Y",
+"startMs": 45360,
+"endMs": 45500,
+"timestampMs": 45430,
+"confidence": null
+},
+{
+"text": " sígueme:",
+"startMs": 45500,
+"endMs": 45760,
+"timestampMs": 45630,
+"confidence": null
+},
+{
+"text": " aquí",
+"startMs": 45920,
+"endMs": 46040,
+"timestampMs": 45980,
+"confidence": null
+},
+{
+"text": " te",
+"startMs": 46040,
+"endMs": 46240,
+"timestampMs": 46140,
+"confidence": null
+},
+{
+"text": " cuento",
+"startMs": 46240,
+"endMs": 46440,
+"timestampMs": 46340,
+"confidence": null
+},
+{
+"text": " las",
+"startMs": 46440,
+"endMs": 46580,
+"timestampMs": 46510,
+"confidence": null
+},
+{
+"text": " últimas",
+"startMs": 46580,
+"endMs": 46960,
+"timestampMs": 46770,
+"confidence": null
+},
+{
+"text": " noticias",
+"startMs": 46960,
+"endMs": 47300,
+"timestampMs": 47130,
+"confidence": null
+},
+{
+"text": " de",
+"startMs": 47300,
+"endMs": 47480,
+"timestampMs": 47390,
+"confidence": null
+},
+{
+"text": " inteligencia",
+"startMs": 47480,
+"endMs": 47860,
+"timestampMs": 47670,
+"confidence": null
+},
+{
+"text": " artificial",
+"startMs": 47860,
+"endMs": 48280,
+"timestampMs": 48070,
+"confidence": null
+},
+{
+"text": " y",
+"startMs": 48280,
+"endMs": 48580,
+"timestampMs": 48430,
+"confidence": null
+},
+{
+"text": " cómo",
+"startMs": 48580,
+"endMs": 48760,
+"timestampMs": 48670,
+"confidence": null
+},
+{
+"text": " te",
+"startMs": 48760,
+"endMs": 48960,
+"timestampMs": 48860,
+"confidence": null
+},
+{
+"text": " afectan",
+"startMs": 48960,
+"endMs": 49320,
+"timestampMs": 49140,
+"confidence": null
+},
+{
+"text": " a",
+"startMs": 49320,
+"endMs": 49460,
+"timestampMs": 49390,
+"confidence": null
+},
+{
+"text": " ti",
+"startMs": 49460,
+"endMs": 49600,
+"timestampMs": 49530,
+"confidence": null
+},
+{
+"text": " y",
+"startMs": 49600,
+"endMs": 49900,
+"timestampMs": 49750,
+"confidence": null
+},
+{
+"text": " a",
+"startMs": 49900,
+"endMs": 49980,
+"timestampMs": 49940,
+"confidence": null
+},
+{
+"text": " tu",
+"startMs": 49980,
+"endMs": 50060,
+"timestampMs": 50020,
+"confidence": null
+},
+{
+"text": " negocio.",
+"startMs": 50060,
+"endMs": 50420,
+"timestampMs": 50240,
+"confidence": null
+}
+]

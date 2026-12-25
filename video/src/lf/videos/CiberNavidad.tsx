@@ -12,7 +12,7 @@ import { COLOR, CURVA, DEGRADADO, FUENTE, cargarFuentes } from "../marca";
 import { prog } from "../util";
 import subtitulos from "./subtitulos/ciber-navidad-v2.json";
 
-type Palabra = { text: string; startMs: number; endMs: number };
+export type Palabra = { text: string; startMs: number; endMs: number };
 const PAL = subtitulos as Palabra[];
 export const FPS = 30;
 const f = (ms: number) => Math.round((ms / 1000) * FPS);
@@ -22,7 +22,7 @@ export const DURACION_CIBER = f(PAL[PAL.length - 1].endMs + 1300);
 const CORAL = COLOR.peligro;
 const MENTA = COLOR.cta;
 
-const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+export const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 /** Fotograma en que empieza la primera palabra que empieza por `txt` a partir de `desdeMs`. */
 const en = (txt: string, desdeMs = 0) => {
   const w = PAL.find((p) => p.startMs >= desdeMs && norm(p.text).startsWith(norm(txt)));
@@ -53,7 +53,7 @@ const ESCENAS = [
 
 /* ---------------- piezas comunes ---------------- */
 
-function Foto({ src, blur = 0, oscuro = 0.45, zoom = [1.04, 1.12] }: { src: string; blur?: number; oscuro?: number; zoom?: [number, number] }) {
+export function Foto({ src, blur = 0, oscuro = 0.45, zoom = [1.04, 1.12] }: { src: string; blur?: number; oscuro?: number; zoom?: [number, number] }) {
   const fr = useCurrentFrame();
   const z = interpolate(fr, [0, 150], zoom, { extrapolateRight: "clamp" });
   return (
@@ -65,7 +65,7 @@ function Foto({ src, blur = 0, oscuro = 0.45, zoom = [1.04, 1.12] }: { src: stri
   );
 }
 
-function Panel({ titulo, top = 560, alto, children }: { titulo: string; top?: number; alto?: number; children: React.ReactNode }) {
+export function Panel({ titulo, top = 560, alto, children }: { titulo: string; top?: number; alto?: number; children: React.ReactNode }) {
   const fr = useCurrentFrame();
   const e = prog(fr, -6, 10, CURVA.impacto);
   return (
@@ -98,7 +98,7 @@ function Panel({ titulo, top = 560, alto, children }: { titulo: string; top?: nu
   );
 }
 
-function Fila({ desde, icono, texto, valor, color = COLOR.tinta, tag }: { desde: number; icono: string; texto: string; valor?: string; color?: string; tag?: { t: string; c: string } }) {
+export function Fila({ desde, icono, texto, valor, color = COLOR.tinta, tag }: { desde: number; icono: string; texto: string; valor?: string; color?: string; tag?: { t: string; c: string } }) {
   const fr = useCurrentFrame();
   const e = prog(fr, desde, 10, CURVA.impacto);
   return (
@@ -113,7 +113,7 @@ function Fila({ desde, icono, texto, valor, color = COLOR.tinta, tag }: { desde:
   );
 }
 
-function Sello({ desde, texto, color = CORAL, top, rot = -6 }: { desde: number; texto: string; color?: string; top: number; rot?: number }) {
+export function Sello({ desde, texto, color = CORAL, top, rot = -6 }: { desde: number; texto: string; color?: string; top: number; rot?: number }) {
   const fr = useCurrentFrame();
   const e = prog(fr, desde, 8, CURVA.impacto);
   return (
@@ -248,7 +248,7 @@ function Hacienda() {
   );
 }
 
-function Burbuja({ desde, texto, enlace, top }: { desde: number; texto: string; enlace: string; top: number }) {
+export function Burbuja({ desde, texto, enlace, top }: { desde: number; texto: string; enlace: string; top: number }) {
   const fr = useCurrentFrame();
   const e = prog(fr, desde, 10, CURVA.impacto);
   return (
@@ -273,7 +273,7 @@ function Peligro({ desde }: { desde: number }) {
   );
 }
 
-function Tres() {
+export function Tres() {
   const fr = useCurrentFrame();
   const e = prog(fr, -4, 8, CURVA.impacto);
   return (
@@ -364,7 +364,7 @@ function TresB({ desde }: { desde: number }) {
   );
 }
 
-function Ayuda() {
+export function Ayuda() {
   const fr = useCurrentFrame();
   const e = prog(fr, -4, 8, CURVA.impacto);
   const brillo = 0.5 + 0.5 * Math.sin(fr / 6);
@@ -409,15 +409,15 @@ function Cta({ desde }: { desde: number }) {
 
 /* ---------------- capas fijas ---------------- */
 
-function Subtitulos() {
+export function Subtitulos({ pal = PAL }: { pal?: Palabra[] }) {
   const fr = useCurrentFrame();
   const ms = (fr / FPS) * 1000;
   // Bloques: corta al final de cada frase o a los 26 caracteres, sin dejar palabras débiles al final.
   const bloques: Palabra[][] = [];
   let act: Palabra[] = [];
   const largo = (ws: Palabra[]) => ws.reduce((n, w) => n + w.text.trim().length + 1, 0);
-  const debiles = new Set(["a", "al", "de", "del", "el", "la", "las", "los", "lo", "le", "un", "una", "y", "o", "que", "te", "en", "con", "por", "para", "tu", "tus", "si", "ni", "no"]);
-  PAL.forEach((w) => {
+  const debiles = new Set(["a", "al", "de", "del", "el", "la", "las", "los", "lo", "le", "un", "una", "y", "o", "que", "te", "en", "con", "por", "para", "tu", "tus", "si", "ni", "no", "desde"]);
+  pal.forEach((w) => {
     const fin = /[.?!:]$/.test(w.text.trim());
     if (act.length && largo(act) + w.text.trim().length > 26 && !(fin && largo(act) + w.text.trim().length <= 34)) {
       const u = act[act.length - 1];
@@ -439,7 +439,7 @@ function Subtitulos() {
   if (act.length) bloques.push(act);
   const b = bloques.find((bl, i) => ms >= bl[0].startMs - 60 && ms < (bloques[i + 1]?.[0].startMs ?? bl[bl.length - 1].endMs + 600) - 60);
   if (!b) return null;
-  const clave = new Set(["datos", "estafadores", "navidad", "redsys", "tributaria", "renfe", "gls", "tarjetas", "quinientas", "contrasenas", "direcciones", "nif", "peligroso", "real", "hoy", "contrasena", "tarjeta", "banco", "enlaces", "oficial", "017", "estafa", "checklist"]);
+  const clave = new Set(["datos", "estafadores", "navidad", "redsys", "tributaria", "renfe", "gls", "tarjetas", "quinientas", "contrasenas", "direcciones", "nif", "peligroso", "real", "hoy", "contrasena", "tarjeta", "banco", "enlaces", "oficial", "017", "estafa", "checklist", "dgt", "robados", "inteligencia", "artificial", "incibe", "multas", "multa", "carne", "sigueme", "negocio", "gratis"]);
   return (
     <div style={{ position: "absolute", left: 80, right: 150, top: 1400, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "4px 14px" }}>
       {b.map((w, i) => {
@@ -469,9 +469,9 @@ function Subtitulos() {
   );
 }
 
-function Cabecera() {
+export function Cabecera({ duracion = DURACION_CIBER }: { duracion?: number }) {
   const fr = useCurrentFrame();
-  const quedan = Math.max(0, Math.ceil((DURACION_CIBER - fr) / FPS));
+  const quedan = Math.max(0, Math.ceil((duracion - fr) / FPS));
   const ia = fr < f(4000) ? 1 : interpolate(fr, [f(4000), f(4000) + 10], [1, 0], { extrapolateRight: "clamp" });
   return (
     <>
@@ -481,14 +481,14 @@ function Cabecera() {
       </div>
       <div style={{ position: "absolute", right: 150, top: 156, fontFamily: FUENTE.display, fontWeight: 800, fontSize: 28, color: "#fff", padding: "6px 14px", borderRadius: 12, background: "rgb(7 9 13 / 0.6)" }}>0:{String(quedan).padStart(2, "0")}</div>
       <div style={{ position: "absolute", left: 72, right: 150, top: 222, height: 5, borderRadius: 4, background: "rgb(255 255 255 / 0.12)" }}>
-        <div style={{ width: `${(fr / DURACION_CIBER) * 100}%`, height: "100%", borderRadius: 4, background: DEGRADADO }} />
+        <div style={{ width: `${(fr / duracion) * 100}%`, height: "100%", borderRadius: 4, background: DEGRADADO }} />
       </div>
       <div style={{ position: "absolute", left: 72, top: 250, opacity: ia, padding: "6px 14px", borderRadius: 10, background: "rgb(7 9 13 / 0.6)", fontFamily: FUENTE.texto, fontWeight: 600, fontSize: 20, color: COLOR.suave }}>Avatar y voz generados con IA</div>
     </>
   );
 }
 
-function Capitulo({ texto }: { texto: string }) {
+export function Capitulo({ texto }: { texto: string }) {
   const fr = useCurrentFrame();
   const e = prog(fr, 0, 8, CURVA.impacto);
   if (!texto) return null;

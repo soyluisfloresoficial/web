@@ -2,6 +2,7 @@ import { Composition } from "remotion";
 import { Piloto, DURACION } from "./Piloto";
 import { ComposicionesLF } from "./lf/Composiciones";
 import { CiberNavidad, DURACION_CIBER } from "./lf/videos/CiberNavidad";
+import { CiberDGT, DURACION_DGT } from "./lf/videos/CiberDGT";
 import { AyCaramba, DURACION as DURACION_AYCARAMBA } from "./clientes/AyCaramba";
 
 /**
@@ -15,6 +16,8 @@ import { AyCaramba, DURACION as DURACION_AYCARAMBA } from "./clientes/AyCaramba"
  */
 export const Raiz = () => (
   <>
+    <Composition id="LF-CiberDGT" component={CiberDGT} durationInFrames={DURACION_DGT} fps={30} width={1080} height={1920} />
+    <Composition id="LF-CiberDGT-Portada" component={CiberDGT} defaultProps={{ portada: true }} durationInFrames={DURACION_DGT} fps={30} width={1080} height={1920} />
     <Composition id="LF-CiberNavidad" component={CiberNavidad} durationInFrames={DURACION_CIBER} fps={30} width={1080} height={1920} />
     <Composition id="LF-CiberNavidad-Portada" component={CiberNavidad} defaultProps={{ portada: true }} durationInFrames={DURACION_CIBER} fps={30} width={1080} height={1920} />
     <Composition id="AyCaramba" component={AyCaramba} durationInFrames={DURACION_AYCARAMBA} fps={30} width={1080} height={1920} />

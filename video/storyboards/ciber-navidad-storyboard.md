@@ -23,3 +23,8 @@ Fuentes: Estrella Digital (20/12/2026), Diario de Avisos (19/12/2026), El Indepe
 Mismo guion, escenas y datos. Avatar «Luis the podcast host» (estudio con micrófono) y voz «Luis - Voz», la más expresiva de las seis clonadas (tono de 79 a 122 Hz, frente a 81-99 Hz de la anterior). Pausas en 0,15 s, sin acelerar. El titular del gancho se ve completo desde el primer fotograma y los paneles entran ya montados.
 
 Cortes (s): 0,0, 3,1, 8,8, 13,3, 17,2, 20,9, 24,0, 29,1, 30,8, 34,5, 38,8, 43,7, 48,4. Las escenas se ligan a la posición de su primera palabra en el guion (`INICIO` en `CiberNavidad.tsx`): para otra voz basta con `herramientas/ritmo.py` y `herramientas/alinear.py`.
+
+## Actualización · «Ahora, la DGT» (25/12/2026, LF-CiberDGT)
+Mismo avatar y misma voz que la V2, 51,8 s. Escenas ligadas a frases del guion (`frase()`), así que un cambio de voz no obliga a tocar tiempos.
+Gancho (avatar) → DGT (carretera y panel) → resto de entidades → «¿Y la IA?» (avatar) → cita del INCIBE → mensajes falsos → «3 cosas hoy» (avatar) → multas, contraseñas, carné y tarjeta → 017 → CTA doble: comentar ESTAFA y seguir.
+No se afirma: robo de datos en la DGT ni uso de IA en su ataque (sin confirmar a 25/12/2026).

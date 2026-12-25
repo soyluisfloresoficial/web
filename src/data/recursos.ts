@@ -36,9 +36,9 @@ export const RECURSOS: Recurso[] = [
   {
     slug: "checklist-estafas-filtraciones",
     titulo: "Checklist anti-estafas tras las filtraciones de datos",
-    descripcion: "Checklist gratis para protegerte tras las filtraciones de diciembre: qué hacer hoy, cómo reconocer el mensaje falso y qué hacer si ya hiciste clic.",
+    descripcion: "Checklist gratis para protegerte tras los ciberataques de diciembre, DGT incluida: qué hacer hoy, cómo reconocer el mensaje falso y qué hacer si hiciste clic.",
     formato: "Checklist",
-    origen: "Video «Ciberataques antes de Navidad»",
+    origen: "Video «Ahora, la DGT: ciberataques de diciembre»",
     palabraClave: "ESTAFA",
     servicio: "consultoria-ia",
     fecha: "2026-12-20",
