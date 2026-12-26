@@ -351,27 +351,24 @@ const schema = [
     {/* ----------------------------------------------------------- Herramientas */}
     {/*
       Herramientas (28/10/2026; por categorías desde el 23/11/2026): título
-      grande y las herramientas agrupadas, con los colores de cada marca. Se para al
-      pasar el ratón, con el botón de pausa y con movimiento reducido, donde
-      pasa a ser una rejilla quieta. Los lectores de pantalla leen una sola
-      lista.
+      grande y las herramientas agrupadas, con los colores de cada marca. Dos
+      columnas en computadora y una en celular. La luz se para con el botón de
+      pausa y con movimiento reducido.
     */}
     <section class="seccion-herramientas" aria-labelledby="herramientas-titulo">
       <div class="herramientas-fondo" aria-hidden="true"></div>
-      <div class="container-lf herramientas-cabecera">
-        <p class="eyebrow">Integraciones</p>
-        <h2 id="herramientas-titulo" class="herramientas-titulo mt-4">
-          Trabajo con las herramientas que <span class="gradient-text">ya usas</span>
-        </h2>
-        <p class="lead mt-4">
-          Si usas otras, primero reviso si se pueden conectar.
-          <a class="enlace-herramientas" href="/herramientas">Para qué uso cada una <span aria-hidden="true">→</span></a>
-        </p>
-      </div>
-
-      {/* Red «Todo conectado a tu negocio» (25/11/2026): RedHerramientas.astro. */}
-      <div class="mt-8">
-        <RedHerramientas />
+      {/* Título y red de herramientas (RedHerramientas.astro). */}
+      <div class="container-lf">
+        <RedHerramientas>
+          <div class="herramientas-cabecera">
+            <p class="eyebrow">Integraciones</p>
+            <h2 id="herramientas-titulo" class="herramientas-titulo mt-4">
+              Trabajo con las herramientas que <span class="gradient-text">ya usas</span>
+            </h2>
+            <p class="lead mt-4">Si usas otras, primero reviso si se pueden conectar.</p>
+            <a class="enlace-herramientas mt-2" href="/herramientas">Para qué uso cada una <span aria-hidden="true">→</span></a>
+          </div>
+        </RedHerramientas>
       </div>
     </section>
 
@@ -2023,12 +2020,23 @@ const schema = [
   /* Enlace a /herramientas (09/11/2026). */
   .enlace-herramientas {
     display: inline-block;
-    margin-left: 0.35rem;
+    padding-block: 0.6rem;
     color: var(--color-electric-soft);
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-
+  @media (width >= 1024px) {
+    .seccion-herramientas {
+      padding-block: clamp(3.5rem, 5vw, 5rem);
+    }
+    .herramientas-cabecera {
+      justify-items: start;
+      text-align: left;
+    }
+    .herramientas-titulo {
+      font-size: clamp(2.25rem, 3.4vw, 3rem);
+    }
+  }
 
   /* ------------------------------------------------------------ Servicios */
   .cabecera-columna {
