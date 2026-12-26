@@ -33,6 +33,8 @@ import { enviar, correoAvisos, type EnvCorreo } from "./correo";
 import { avisoTitular, cancelacion, confirmacion, cuando, recordatorio1, recordatorio24, CONTACTO } from "./correo-plantillas";
 import { enviarAlPanel, type EnvPanel } from "./panel";
 import { contar, contarSeccion } from "./estadisticas";
+import { firmar, firmaValida } from "./firmas";
+import { dentroDeTopes, esPersona } from "./defensas";
 import { describirOrigen, lineasOrigen } from "./origen";
 import { recordatorioWhatsApp, type EnvWhatsApp } from "./whatsapp";
 
@@ -50,6 +52,8 @@ export interface EnvAgenda extends EnvCorreo, EnvPanel, EnvWhatsApp {
   /** Opcional: otro calendario que no sea el principal. */
   GOOGLE_CALENDARIO_ID?: string;
   LIMITE_AGENDA?: { limit(opciones: { key: string }): Promise<{ success: boolean }> };
+  /** Secreto de Cloudflare Turnstile (defensas.ts). Sin él no se pide verificación. */
+  TURNSTILE_SECRET_KEY?: string;
   /** Horario guardado por el panel (wrangler.jsonc). */
   AGENDA_CONFIG?: KV;
   /** Secreto: clave con la que el panel cambia el horario. Mínimo 32 caracteres. */
@@ -151,36 +155,11 @@ async function leerConfig(env: EnvAgenda): Promise<{ config: ConfigAgenda; desde
 
 // ------------------------------------------------- Enlace para cambiarla
 
-const codificar = new TextEncoder();
-
-function base64url(buffer: ArrayBuffer): string {
-  let s = "";
-  for (const b of new Uint8Array(buffer)) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** Firma del enlace de una cita. Sin el secreto de Google nadie puede hacerla. */
-async function firmar(env: EnvAgenda, evento: string): Promise<string> {
-  const clave = await crypto.subtle.importKey(
-    "raw",
-    codificar.encode(`cita:${env.GOOGLE_CLIENT_SECRET ?? ""}`),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  return base64url(await crypto.subtle.sign("HMAC", clave, codificar.encode(evento))).slice(0, 32);
-}
-
-async function firmaValida(env: EnvAgenda, evento: string, firma: string): Promise<boolean> {
-  const buena = await firmar(env, evento);
-  if (firma.length !== buena.length) return false;
-  let diferencia = 0;
-  for (let i = 0; i < buena.length; i++) diferencia |= buena.charCodeAt(i) ^ firma.charCodeAt(i);
-  return diferencia === 0;
-}
+/** Firma del enlace de una cita. Sin el secreto nadie puede hacerla (firmas.ts). */
+const firmarCita = (env: EnvAgenda, evento: string) => firmar(env.FIRMA_ENLACES, env.GOOGLE_CLIENT_SECRET, "cita", evento);
 
 async function enlaceCambiar(env: EnvAgenda, evento: string): Promise<string> {
-  return `${CONTACTO.web}/agenda/cambiar?e=${encodeURIComponent(evento)}&f=${await firmar(env, evento)}`;
+  return `${CONTACTO.web}/agenda/cambiar?e=${encodeURIComponent(evento)}&f=${await firmarCita(env, evento)}`;
 }
 
 async function huecosLibres(env: EnvAgenda, cfg: ConfigAgenda, ahora: number): Promise<number[]> {
@@ -450,6 +429,7 @@ export async function agenda(
     }
     const reserva = aReserva(datos);
     if (!reserva) return json({ error: "invalido" }, 400);
+    if (!(await esPersona(env, request, (datos as { codigo?: unknown }).codigo, "cita"))) return json({ error: "verificacion" }, 403);
 
     // El hueco tiene que ser uno de los ofrecidos y seguir libre ahora mismo.
     const ahora = Date.now();
@@ -459,6 +439,8 @@ export async function agenda(
     const margen = cfg.margen * MINUTO;
     const justoAhora = await ocupados(env, reserva.inicio - margen, fin + margen);
     if (!estaLibre(reserva.inicio, cfg, justoAhora)) return json({ error: "ocupado" }, 409);
+
+    if (!(await dentroDeTopes(env, ctx, "cita", reserva.correo))) return json({ error: "tope" }, 503);
 
     const { id, meet, enlace } = await crearEvento(env, cfg, reserva);
     console.log(JSON.stringify({ agenda: "reserva-ok", con_meet: Boolean(meet) }));
@@ -692,7 +674,7 @@ export async function citaAgenda(
     id = q.get("e") ?? "";
     firma = q.get("f") ?? "";
   }
-  if (!id || id.length > 200 || !firma || !(await firmaValida(env, id, firma))) return json({ error: "enlace" }, 403);
+  if (!id || id.length > 200 || !firma || !(await firmaValida(env.FIRMA_ENLACES, env.GOOGLE_CLIENT_SECRET, "cita", id, firma))) return json({ error: "enlace" }, 403);
 
   try {
     const evento = await leerCita(env, id);

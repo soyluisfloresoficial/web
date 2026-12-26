@@ -188,6 +188,39 @@ Opcional, como **Secreto** del Worker (ver el aviso de abajo):
 > publicación desde GitHub borra las variables de tipo **Texto** que no estén
 > en `wrangler.jsonc`; los secretos se conservan.
 
+## Protección contra abuso (26/12/2026)
+
+Vale para la agenda, el formulario de `/contacto` y la guía gratis. Código en
+`src/worker/defensas.ts` y `src/worker/firmas.ts`; pruebas en
+`node tools/probar-worker.mjs`.
+
+**Topes al día (ya activos):** 2 reservas, 3 mensajes y 3 solicitudes de guía
+por correo; 12 reservas, 40 mensajes y 150 guías en toda la web. Al 80 % y al
+100 % llega un aviso a `hola@`. Al llegar, la web ofrece WhatsApp o correo. Se
+cambian en `TOPES`, en `defensas.ts`.
+
+**Turnstile (falta activarlo).** Es la verificación de Cloudflare contra
+programas. **El orden importa:** si pones el secreto antes de que la web
+publicada lleve la clave pública, los formularios rechazan a todo el mundo.
+
+1. En https://dash.cloudflare.com → **Turnstile** → **Add widget**. Nombre
+   `soyluisflores.es`, dominio `soyluisflores.es`, modo **Managed**. Pulsa
+   **Create** y deja abierta la página con las dos claves.
+2. En otra pestaña: Worker `web` → **Configuración** → **Compilación** →
+   variables de compilación. Añade `PUBLIC_TURNSTILE_SITEKEY` con la
+   **Site key**. Vuelve a lanzar la última compilación y espera a que termine.
+3. Worker `web` → **Configuración** → **Variables y secretos** → **Añadir**,
+   tipo **Secreto**: `TURNSTILE_SECRET_KEY` con la **Secret key**.
+4. Prueba el formulario de `/contacto` con tu correo. Si algo falla, borra el
+   secreto `TURNSTILE_SECRET_KEY` y todo vuelve a funcionar sin verificación.
+
+**Firma propia de los enlaces (falta activarla).** En el mismo sitio del
+paso 3, añade el secreto `FIRMA_ENLACES` con un texto al azar de 40 letras o
+más (por ejemplo, de tu gestor de contraseñas) y no lo cambies nunca. Desde
+entonces los enlaces de baja y de cambio de cita no dependen de las claves de
+Resend ni de Google. Los enviados antes siguen valiendo mientras no cambies
+esas claves, así que conviene ponerlo cuanto antes.
+
 ## Conectar con el panel (panel.soyluisflores.es)
 
 La web y el panel se hablan en los dos sentidos:

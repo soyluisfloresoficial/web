@@ -105,6 +105,8 @@ const paraQuien = g.paraQuien.charAt(0).toLowerCase() + g.paraQuien.slice(1);
 </section>
 
 <script>
+  import { prepararVerificacion, verificar } from "../lib/turnstile";
+
   const w = window as unknown as { dataLayer?: unknown[] };
   for (const form of document.querySelectorAll<HTMLFormElement>("[data-captura]")) {
     const $ = <T extends HTMLElement>(s: string) => form.querySelector<T>(s)!;
@@ -116,6 +118,8 @@ const paraQuien = g.paraQuien.charAt(0).toLowerCase() + g.paraQuien.slice(1);
       error.innerHTML = html;
       error.hidden = !html;
     };
+
+    form.addEventListener("input", () => void prepararVerificacion(), { once: true });
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -157,6 +161,7 @@ const paraQuien = g.paraQuien.charAt(0).toLowerCase() + g.paraQuien.slice(1);
                 guia: form.dataset.guia,
                 web: String(datos.get("web") ?? ""),
                 origen,
+                codigo: await verificar("guia", boton),
               }),
             });
         if (r.ok) {

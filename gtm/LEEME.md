@@ -127,3 +127,13 @@ cookies, y sus dominios, en la CSP de `public/_headers`.
 ## Aviso
 
 Estos ficheros siguen el formato de exportación de GTM, pero **no he podido probar la importación**: no tengo acceso a tu cuenta. Si GTM da un error al importarlos, crea las mismas piezas a mano con los nombres de las tablas de arriba.
+
+## Eventos que faltan (26/12/2026)
+
+`contenedor-eventos.json` añade a GA4 los eventos que la web ya envía y el contenedor publicado no recoge: `chat_*` (Flora), `file_download`, `buscar_recurso` y `copiar_prompt`. No trae nada de Meta ni de Google Ads. Se genera con `node tools/generar-contenedor-eventos.mjs`.
+
+1. En Tag Manager, contenedor `GTM-NHS23ZRB` → **Administrar** → **Importar contenedor** → `gtm/contenedor-eventos.json`.
+2. Espacio de trabajo **Existente** → *Default Workspace*. Opción **Combinar** → **Sobrescribir** los conflictos (las variables repetidas son iguales). No elijas la opción **Sobrescribir** de todo el contenedor: borraría lo que ya funciona.
+3. Revisa que la variable **GA4 - ID de medición** siga con tu ID real (`G-…`).
+4. Pausa las tres etiquetas **Google Ads - …** mientras no haya campañas: están publicadas con un ID de relleno (`000000000`).
+5. **Vista previa**, prueba el chat y una descarga de `/recursos`, y después **Enviar** → **Publicar**.

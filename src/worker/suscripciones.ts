@@ -9,10 +9,12 @@
  * Cron cada 10 minutos            → secuencia() manda el correo que toque.
  *
  * Datos en el KV SUSCRIPTORES, una entrada por correo (clave «s:<correo>»):
- * - Sin confirmar caduca sola a los 7 días.
+ * - Sin confirmar va aparte, con la clave «p:<correo>», y caduca sola a los 7
+ *   días. Así, si alguien que se dio de baja vuelve a pedir la guía y no
+ *   confirma, su baja sigue registrada (26/12/2026).
  * - De baja se conservan solo el correo y la fecha, para no volver a
  *   escribirle.
- * Los enlaces van firmados con la clave de Resend: sin ella no hay lista.
+ * Los enlaces van firmados (firmas.ts). Sin la clave de Resend no hay lista.
  */
 import { enviar, type EnvCorreo } from "./correo";
 import { CONTACTO } from "./correo-plantillas";
@@ -22,10 +24,13 @@ import { enviarAlPanel, type EnvPanel } from "./panel";
 import { contarSeccion } from "./estadisticas";
 import type { EnvAgenda } from "./agenda";
 import { describirOrigen, lineasOrigen, origenCorto } from "./origen";
+import { firmar, firmaValida } from "./firmas";
+import { dentroDeTopes, esPersona } from "./defensas";
 
 interface KV {
   get(clave: string, tipo: "json"): Promise<unknown>;
   put(clave: string, valor: string, opciones?: { expirationTtl?: number; metadata?: unknown }): Promise<void>;
+  delete(clave: string): Promise<void>;
   list(opciones: { prefix: string; cursor?: string; limit?: number }): Promise<{
     keys: { name: string; metadata?: unknown }[];
     list_complete: boolean;
@@ -36,8 +41,9 @@ interface KV {
 export interface EnvSuscripciones extends EnvCorreo, EnvPanel {
   SUSCRIPTORES?: KV;
   LIMITE_AGENDA?: { limit(opciones: { key: string }): Promise<{ success: boolean }> };
-  /** KV de la agenda: aquí solo para contar de qué sección llega cada correo. */
+  /** KV de la agenda: contar de qué sección llega cada correo y los topes al día (defensas.ts). */
   AGENDA_CONFIG?: EnvAgenda["AGENDA_CONFIG"];
+  TURNSTILE_SECRET_KEY?: string;
 }
 
 type Estado = "pendiente" | "activo" | "terminado" | "baja";
@@ -64,32 +70,8 @@ const POR_VUELTA = 40;
 
 type Responder = (cuerpo: unknown, estado?: number) => Response;
 
-const codificar = new TextEncoder();
-
-async function firmar(env: EnvSuscripciones, uso: string, correo: string): Promise<string> {
-  const clave = await crypto.subtle.importKey(
-    "raw",
-    codificar.encode(`lista:${env.RESEND_API_KEY ?? ""}`),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const firma = await crypto.subtle.sign("HMAC", clave, codificar.encode(`${uso}:${correo}`));
-  let s = "";
-  for (const b of new Uint8Array(firma)) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 32);
-}
-
-async function firmaValida(env: EnvSuscripciones, uso: string, correo: string, firma: string): Promise<boolean> {
-  const buena = await firmar(env, uso, correo);
-  if (firma.length !== buena.length) return false;
-  let diferencia = 0;
-  for (let i = 0; i < buena.length; i++) diferencia |= buena.charCodeAt(i) ^ firma.charCodeAt(i);
-  return diferencia === 0;
-}
-
 async function enlaceFirmado(env: EnvSuscripciones, ruta: string, uso: string, correo: string): Promise<string> {
-  return `${CONTACTO.web}${ruta}?e=${encodeURIComponent(correo)}&f=${await firmar(env, uso, correo)}`;
+  return `${CONTACTO.web}${ruta}?e=${encodeURIComponent(correo)}&f=${await firmar(env.FIRMA_ENLACES, env.RESEND_API_KEY, "lista", `${uso}:${correo}`)}`;
 }
 
 /**
@@ -102,9 +84,8 @@ async function enlacesBaja(env: EnvSuscripciones, correo: string) {
   return { pagina, servidor: pagina.replace("/correo/baja", "/api/correo/baja") };
 }
 
-async function guardar(env: EnvSuscripciones, s: Suscriptor, ttl?: number) {
+async function guardar(env: EnvSuscripciones, s: Suscriptor) {
   await env.SUSCRIPTORES!.put(`s:${s.correo}`, JSON.stringify(s), {
-    ...(ttl ? { expirationTtl: ttl } : {}),
     // En la lista se ve si toca enviar sin leer cada entrada.
     metadata: { estado: s.estado, proximo: s.proximo ?? 0 },
   });
@@ -112,6 +93,11 @@ async function guardar(env: EnvSuscripciones, s: Suscriptor, ttl?: number) {
 
 async function leer(env: EnvSuscripciones, correo: string): Promise<Suscriptor | null> {
   return ((await env.SUSCRIPTORES!.get(`s:${correo}`, "json")) as Suscriptor | null) ?? null;
+}
+
+/** Alta sin confirmar: aparte, para no pisar una baja anterior. */
+async function leerPendiente(env: EnvSuscripciones, correo: string): Promise<Suscriptor | null> {
+  return ((await env.SUSCRIPTORES!.get(`p:${correo}`, "json")) as Suscriptor | null) ?? null;
 }
 
 function texto(v: unknown, max: number): string | null {
@@ -170,7 +156,7 @@ export async function suscripciones(
     // Outlook (formulario «List-Unsubscribe=One-Click»), sin Origin propio.
     const correo = (searchParams.get("e") ?? "").toLowerCase();
     const firma = searchParams.get("f") ?? "";
-    if (!correo || !(await firmaValida(env, "baja", correo, firma))) return json({ error: "enlace" }, 403);
+    if (!correo || !(await firmaValida(env.FIRMA_ENLACES, env.RESEND_API_KEY, "lista", `baja:${correo}`, firma))) return json({ error: "enlace" }, 403);
     const s = await leer(env, correo);
     if (s && s.estado !== "baja") {
       await guardar(env, {
@@ -200,15 +186,18 @@ export async function suscripciones(
   if (pathname === "/api/suscribir/confirmar") {
     const correo = (texto(datos.e, 120) ?? "").toLowerCase();
     const firma = texto(datos.f, 64) ?? "";
-    if (!correo || !(await firmaValida(env, "confirmar", correo, firma))) return json({ error: "enlace" }, 403);
-    const s = await leer(env, correo);
-    if (!s || s.estado === "baja") return json({ error: "caducado" }, 410);
+    if (!correo || !(await firmaValida(env.FIRMA_ENLACES, env.RESEND_API_KEY, "lista", `confirmar:${correo}`, firma))) return json({ error: "enlace" }, 403);
+    const guardado = await leer(env, correo);
+    // Las altas anteriores al 26/12/2026 sin confirmar aún están en «s:».
+    const s = !guardado || guardado.estado === "baja" ? await leerPendiente(env, correo) : guardado;
+    if (!s) return json({ error: "caducado" }, 410);
     if (s.estado !== "pendiente") return json({ ok: true, ya: true });
     s.estado = "activo";
     s.confirmado = Date.now();
     s.paso = 0;
     s.proximo = s.confirmado;
     await guardar(env, s);
+    await env.SUSCRIPTORES.delete(`p:${correo}`);
     console.log(JSON.stringify({ lista: "confirmado" }));
     const origenGuia = describirOrigen(s.origen, "guia", tituloGuia(guiaPedida(s.guia)));
     ctx.waitUntil(
@@ -239,6 +228,8 @@ export async function suscripciones(
   const guia = guiaPedida(typeof datos.guia === "string" ? datos.guia : undefined);
   if (nombre === null || !correo || !CORREO.test(correo)) return json({ error: "invalido" }, 400);
   if (datos.acepto !== true) return json({ error: "consentimiento" }, 400);
+  if (!(await esPersona(env, request, datos.codigo, "guia"))) return json({ error: "verificacion" }, 403);
+  if (!(await dentroDeTopes(env, ctx, "guia", correo))) return json({ error: "tope" }, 503);
 
   const existente = await leer(env, correo);
   // Ya está dentro (confirmó antes): se le manda directamente la guía que
@@ -261,7 +252,7 @@ export async function suscripciones(
     guia: guia.slug,
     paso: 0,
   };
-  await guardar(env, s, SIETE_DIAS);
+  await env.SUSCRIPTORES.put(`p:${correo}`, JSON.stringify(s), { expirationTtl: SIETE_DIAS });
   const confirmar = await enlaceFirmado(env, "/correo/confirmar", "confirmar", correo);
   const ok = await enviar(env, correo, confirmarSuscripcion(nombre, confirmar, guia), "confirmar-suscripcion");
   console.log(JSON.stringify({ lista: "alta", correo_enviado: ok }));

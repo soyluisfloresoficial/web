@@ -8,7 +8,7 @@
  *
  * Mismas defensas que la agenda: solo desde la propia web, límite por IP
  * (LIMITE_AGENDA, tipo «mensaje»), campo trampa y la casilla de privacidad
- * obligatoria. En los registros nunca queda lo que escribió nadie.
+ * obligatoria. Además, Turnstile y topes al día (defensas.ts). En los registros nunca queda lo que escribió nadie.
  */
 import type { EnvAgenda } from "./agenda";
 import { enviar, correoAvisos } from "./correo";
@@ -16,6 +16,7 @@ import { acuseMensaje, avisoMensaje } from "./correo-plantillas";
 import { enviarAlPanel } from "./panel";
 import { describirOrigen, lineasOrigen } from "./origen";
 import { aMensaje } from "./mensaje-validar";
+import { dentroDeTopes, esPersona } from "./defensas";
 
 export async function mensaje(
   request: Request,
@@ -31,10 +32,13 @@ export async function mensaje(
     const { success } = await env.LIMITE_AGENDA.limit({ key: `mensaje:${ip}` });
     if (!success) return json({ error: "limite" }, 429);
   }
-  const m = aMensaje(await request.json().catch(() => null));
+  const datos = (await request.json().catch(() => null)) as { codigo?: unknown } | null;
+  const m = aMensaje(datos);
   // A los programas que rellenan el campo trampa se les dice que sí, sin hacer nada.
   if (m === "trampa") return json({ ok: true });
   if (!m) return json({ error: "invalido" }, 400);
+  if (!(await esPersona(env, request, datos?.codigo, "mensaje"))) return json({ error: "verificacion" }, 403);
+  if (!(await dentroDeTopes(env, ctx, "mensaje", m.correo))) return json({ error: "tope" }, 503);
 
   const origen = describirOrigen(m.origen || "formulario-contacto", "mensaje");
   const lineas = lineasOrigen(origen);

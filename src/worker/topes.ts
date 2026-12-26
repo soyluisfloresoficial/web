@@ -22,7 +22,7 @@ import { enviar, correoAvisos } from "./correo";
 import { maquetar } from "./correo-plantillas";
 import type { EnvAgenda } from "./agenda";
 
-type Tipo = "chat" | "voz";
+type Tipo = "chat" | "voz" | "cita" | "mensaje" | "guia";
 
 const hoy = () => new Date().toISOString().slice(0, 10);
 
@@ -36,6 +36,21 @@ const TEXTOS: Record<Tipo, { nombre: string; unidad: string; al100: string }> = 
     nombre: "la voz de Flora",
     unidad: "caracteres de voz",
     al100: "Flora sigue respondiendo por escrito, sin voz, hasta las 01:00 de Madrid (00:00 UTC). Los audios grabados siguen sonando.",
+  },
+  cita: {
+    nombre: "la agenda",
+    unidad: "reservas",
+    al100: "Hasta las 01:00 de Madrid (00:00 UTC) la web no acepta más reservas y ofrece escribirte por WhatsApp.",
+  },
+  mensaje: {
+    nombre: "el formulario de contacto",
+    unidad: "mensajes",
+    al100: "Hasta las 01:00 de Madrid (00:00 UTC) el formulario no acepta más mensajes y ofrece tu correo.",
+  },
+  guia: {
+    nombre: "la guía gratis",
+    unidad: "solicitudes",
+    al100: "Hasta las 01:00 de Madrid (00:00 UTC) la web no acepta más solicitudes y ofrece escribirte por WhatsApp.",
   },
 };
 
@@ -64,7 +79,7 @@ export async function avisarTope(env: EnvAgenda, tipo: Tipo, usados: number, top
               ? t.al100
               : "Si sigue a este ritmo llegará al tope antes de que termine el día. No tienes que hacer nada: la web sigue funcionando.",
         },
-        { p: "El tope se cambia en wrangler.jsonc (LIMITE_DIARIO_CHAT y LIMITE_DIARIO_VOZ). Si el uso es de personas reales, es buena señal; si parece raro, revisa los registros del Worker en Cloudflare." },
+        { p: "El tope se cambia en wrangler.jsonc (LIMITE_DIARIO_CHAT y LIMITE_DIARIO_VOZ) o, si es de un formulario, en src/worker/defensas.ts. Si el uso es de personas reales, es buena señal; si parece raro, revisa los registros del Worker en Cloudflare." },
       ],
       firma: ["Web de soyluisflores.es"],
       pie: "Aviso automático de la web. Sale como mucho una vez al día por cada nivel.",

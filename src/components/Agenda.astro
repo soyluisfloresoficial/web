@@ -269,6 +269,7 @@ const EQUIPOS = ["Solo yo", "2 a 5 personas", "6 a 20 personas", "Más de 20 per
 </div>
 
 <script>
+  import { prepararVerificacion, verificar } from "../lib/turnstile";
   type Hueco = { iso: string; ms: number };
 
   const raiz = document.querySelector<HTMLElement>("[data-agenda-propia]");
@@ -621,6 +622,8 @@ const EQUIPOS = ["Solo yo", "2 a 5 personas", "6 a 20 personas", "Más de 20 per
 
   const valor = (campos: FormData, nombre: string) => String(campos.get(nombre) ?? "").trim();
 
+  form?.addEventListener("input", () => void prepararVerificacion(), { once: true });
+
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!elegido || !enviar) return;
@@ -662,6 +665,7 @@ const EQUIPOS = ["Solo yo", "2 a 5 personas", "6 a 20 personas", "Más de 20 per
         web: valor(campos, "web"),
         zona,
         origen: origenVisita(),
+        codigo: await verificar("cita", enviar),
       });
       if (r.estado === 200) {
         w.dataLayer?.push({ event: "generate_lead", form_id: formId, method: "agenda-propia", page_path: location.pathname });

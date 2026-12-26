@@ -163,9 +163,31 @@ function sistema(base: string, ahora: string): Anthropic.Beta.BetaTextBlockParam
   ];
 }
 
+// La caché de Claude dura 5 minutos: si esta instancia la preparó hace menos
+// de 4, no hace falta repetirlo.
+const CALENTAR_CADA = 4 * 60_000;
+let ultimoCalentar = 0;
+
+/**
+ * ¿Toca preparar la caché? Tiene su propio tope al día, igual al de mensajes
+ * (26/12/2026): abrir el chat también gasta y antes no contaba para nada.
+ */
+async function tocaCalentar(env: Env): Promise<boolean> {
+  if (Date.now() - ultimoCalentar < CALENTAR_CADA) return false;
+  ultimoCalentar = Date.now();
+  const kv = env.AGENDA_CONFIG;
+  if (!kv) return true;
+  const clave = `ia:calentar:${new Date().toISOString().slice(0, 10)}`;
+  const usados = Number(await kv.get(clave, "json")) || 0;
+  if (usados >= (Number(env.LIMITE_DIARIO_CHAT) || LIMITE_DIARIO)) return false;
+  await kv.put(clave, String(usados + 1), { expirationTtl: 2 * 86_400 });
+  return true;
+}
+
 /** Deja en caché lo fijo del chat. Devuelve false si falla (no pasa nada: la primera respuesta tarda algo más). */
 async function calentar(env: Env, url: string): Promise<boolean> {
   try {
+    if (!(await tocaCalentar(env))) return true;
     const modelo = env.MODELO_CHAT || MODELO;
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined, maxRetries: 0, timeout: 15_000 });
     const r = await client.beta.messages.create({
@@ -182,6 +204,7 @@ async function calentar(env: Env, url: string): Promise<boolean> {
     console.log(JSON.stringify({ chat: "calentar", cache_leida: r.usage.cache_read_input_tokens, cache_escrita: r.usage.cache_creation_input_tokens }));
     return true;
   } catch {
+    ultimoCalentar = 0;
     return false;
   }
 }
@@ -224,7 +247,7 @@ async function chat(request: Request, env: Env, ctx: ExecutionContext): Promise<
   // Calentar (2/11/2026): el chat lo pide al abrirse. Una petición de un solo
   // token con las mismas instrucciones, herramientas y conocimiento deja todo
   // en la caché de Claude, así la primera respuesta de verdad sale rápido. Con
-  // Haiku cuesta una fracción de céntimo; no cuenta para el tope diario.
+  // Haiku cuesta una fracción de céntimo; tiene su propio tope diario (tocaCalentar).
   // También dice al chat si recuerda a la persona, para saludarla de vuelta.
   if (pedido?.calentar === true) {
     const [listo, memoria] = await Promise.all([calentar(env, request.url), leerMemoria(kv, visitante)]);

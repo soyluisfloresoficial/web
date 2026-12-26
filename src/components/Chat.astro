@@ -178,6 +178,7 @@ const sugerencias = [
 
 <script>
   import { FIJAS, huella } from "../data/chat-fijas";
+  import { prepararVerificacion, verificar } from "../lib/turnstile";
 
   type Documento = { titulo: string; texto: string; enlace?: string };
 
@@ -900,6 +901,7 @@ const sugerencias = [
         Object.assign(enlace("aviso para Latinoamérica", "/aviso-de-privacidad-latinoamerica"), { target: "_blank", rel: "noopener" }),
         ".",
       );
+      casilla.addEventListener("change", () => void prepararVerificacion(), { once: true });
       permiso.append(casilla, textoPermiso);
       tarjeta.append(permiso);
 
@@ -930,7 +932,14 @@ const sugerencias = [
           const r = await fetch("/api/agenda", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...cita, acepto: true, web: "", zona, origen: `chat-asistente · ${location.pathname}` }),
+            body: JSON.stringify({
+              ...cita,
+              acepto: true,
+              web: "",
+              zona,
+              origen: `chat-asistente · ${location.pathname}`,
+              codigo: await verificar("cita", boton),
+            }),
           });
           estadoHttp = r.status;
           meet = ((await r.json().catch(() => ({}))) as { meet?: string | null }).meet ?? null;

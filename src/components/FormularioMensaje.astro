@@ -67,6 +67,8 @@ import { SITIO } from "../data/servicios";
 </div>
 
 <script>
+  import { prepararVerificacion, verificar } from "../lib/turnstile";
+
   const form = document.querySelector<HTMLFormElement>("[data-mensaje]");
   if (form) {
     form.hidden = false;
@@ -82,6 +84,7 @@ import { SITIO } from "../data/servicios";
     form.addEventListener("input", () => {
       if (empezado) return;
       empezado = true;
+      void prepararVerificacion();
       medir("form_start", { form_id: "formulario-contacto" });
     });
 
@@ -137,6 +140,7 @@ import { SITIO } from "../data/servicios";
             web: datos.get("web"),
             acepto: (form.querySelector<HTMLInputElement>('[name="acepto"]')?.checked ?? false) === true,
             origen: origenVisita(),
+            codigo: await verificar("mensaje", boton),
           }),
         });
         if (!r.ok) throw new Error(String(r.status));

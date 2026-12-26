@@ -34,7 +34,10 @@ const agrupar = (bloques: BloqueRecurso[]) =>
     return g;
   }, []);
 const url = `${SITIO.url}/recursos/${r.slug}`;
-const title = `${r.formato} gratis: ${r.titulo} | Luis Flores`;
+// Google corta los títulos largos: se usa el más completo que quepa en 62 letras.
+const title =
+  [`${r.formato} gratis: ${r.titulo} | Luis Flores`, `${r.titulo} | Luis Flores`, `${r.titulo} gratis`].find((t) => t.length <= 62) ??
+  r.titulo;
 const guia = guiaDeServicio(r.servicio);
 const schema = [
   {

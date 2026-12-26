@@ -21,6 +21,8 @@
 #   mercados de la web (España, México, Colombia, Argentina, Chile, Perú).
 # - frame-src: solo Google Tag Manager y Google Ads (marco de conversiones).
 #   Calendly se quitó el 29/10/2026: la agenda es propia y no usa marcos.
+# - challenges.cloudflare.com: Turnstile, la verificación contra programas de los
+#   formularios (26/12/2026, src/lib/turnstile.ts).
 # - WhatsApp no necesita permiso: son enlaces que salen de la web.
 #
 # 28/10/2026, a raíz de PageSpeed:
@@ -38,8 +40,8 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Frame-Options: SAMEORIGIN
-  Permissions-Policy: accelerometer=(), autoplay=(self), camera=(), display-capture=(), encrypted-media=(), fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(self), midi=(), payment=(), usb=(), browsing-topics=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.google-analytics.com https://static.cloudflareinsights.com https://connect.facebook.net https://www.googleadservices.com https://googleads.g.doubleclick.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com https://*.doubleclick.net https://www.facebook.com https://www.google.com https://www.google.es https://www.google.com.mx https://www.google.com.co https://www.google.com.ar https://www.google.cl https://www.google.com.pe https://www.googleadservices.com; font-src 'self'; connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.doubleclick.net https://static.cloudflareinsights.com https://www.facebook.com https://connect.facebook.net https://www.google.com https://www.google.es https://www.google.com.mx https://www.google.com.co https://www.google.com.ar https://www.google.cl https://www.google.com.pe https://www.googleadservices.com; frame-src https://www.googletagmanager.com https://td.doubleclick.net; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Permissions-Policy: accelerometer=(), autoplay=(self), camera=(), display-capture=(), encrypted-media=(), fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(self), midi=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.google-analytics.com https://static.cloudflareinsights.com https://connect.facebook.net https://www.googleadservices.com https://googleads.g.doubleclick.net https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com https://*.doubleclick.net https://www.facebook.com https://www.google.com https://www.google.es https://www.google.com.mx https://www.google.com.co https://www.google.com.ar https://www.google.cl https://www.google.com.pe https://www.googleadservices.com; font-src 'self'; connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.doubleclick.net https://static.cloudflareinsights.com https://www.facebook.com https://connect.facebook.net https://www.google.com https://www.google.es https://www.google.com.mx https://www.google.com.co https://www.google.com.ar https://www.google.cl https://www.google.com.pe https://www.googleadservices.com; frame-src https://www.googletagmanager.com https://td.doubleclick.net https://challenges.cloudflare.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'
 
 # Base de conocimiento del asistente de IA: es pública (solo repite lo que
 # dice la web), pero no tiene que salir en los buscadores.

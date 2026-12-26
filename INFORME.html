@@ -202,7 +202,7 @@ footer { padding: 34px 0 60px; color: var(--suave); font-size: .86rem; border-to
     <h1>Informe y auditoría de <em>soyluisflores.es</em></h1>
     <p class="lead">Qué va bien, qué falla, qué conviene mejorar y el paso a paso para hacerlo. Incluye la web, Flora, la agenda, el panel, la seguridad, los textos legales, el SEO y la presencia en buscadores con IA.</p>
     <div class="meta">
-      <span class="pastilla">Última actualización: <b>25/12/2026</b></span>
+      <span class="pastilla">Última actualización: <b>26/12/2026</b></span>
       <span class="pastilla">Auditoría completa: <b>03/11/2026</b></span>
       <span class="pastilla">Web: <b>main = reconstruccion-oct-2026</b></span>
       <span class="pastilla">Panel: <b>e61313c</b></span>
@@ -554,6 +554,10 @@ footer { padding: 34px 0 60px; color: var(--suave); font-size: .86rem; border-to
       <li><input type="checkbox" id="k-c2" data-guardar><label for="k-c2">C2 · Mismo nombre y enlace en todos los perfiles</label></li>
       <li><input type="checkbox" id="k-c3" data-guardar><label for="k-c3">C3 · Primer artículo nuevo del mes</label></li>
       <li><input type="checkbox" id="k-d1" data-guardar><label for="k-d1">D1 · Revisión del abogado</label></li>
+      <li><input type="checkbox" id="k-e1" data-guardar><label for="k-e1">E1 · Turnstile activado (AGENDA.md, «Protección contra abuso»; primero la clave pública, después el secreto)</label></li>
+      <li><input type="checkbox" id="k-e2" data-guardar><label for="k-e2">E2 · Secreto FIRMA_ENLACES en Cloudflare</label></li>
+      <li><input type="checkbox" id="k-e3" data-guardar><label for="k-e3">E3 · Tag Manager: importar contenedor-eventos.json y pausar Google Ads (gtm/LEEME.md)</label></li>
+      <li><input type="checkbox" id="k-e4" data-guardar><label for="k-e4">E4 · Legal: cookies de GA4, métricas propias, voz de Flora y mensajes de contacto</label></li>
       <li><input type="checkbox" id="k-d2" data-guardar><label for="k-d2">D2 · Tag Manager, UptimeRobot y marca Flora</label></li>
     </ul>
   </div>
@@ -813,6 +817,15 @@ footer { padding: 34px 0 60px; color: var(--suave); font-size: .86rem; border-to
   <h2>Lo que se ha hecho</h2>
   <p class="intro">Resumen del historial de GitHub. Cada punto tiene su commit en <a href="https://github.com/soyluisfloresoficial/web/commits/main" target="_blank" rel="noopener">github.com/soyluisfloresoficial/web</a>.</p>
   <div class="linea">
+    <div class="hito"><div class="fecha">26 dic</div><strong>Revisión de seguridad: formularios protegidos y bajas que no se pierden</strong>
+      <ul>
+        <li>Topes al día por correo y en toda la web para la agenda, el formulario de contacto y la guía, con aviso por correo al 80 % y al 100 %. Verificación Turnstile lista en el código: falta poner las claves (pendiente E1).</li>
+        <li>Si alguien dado de baja vuelve a pedir la guía y no confirma, su baja se conserva. Antes se borraba a los 7 días.</li>
+        <li>Los enlaces de los correos pueden firmarse con una clave propia, <code>FIRMA_ENLACES</code> (pendiente E2).</li>
+        <li>Abrir el chat de Flora tiene su propio tope diario de llamadas a la IA.</li>
+        <li>Vite, ws, semver y fast-uri actualizados. Quedan 5 avisos de <code>npm audit</code> en svgo, que Astro solo usa al compilar con nuestros propios SVG: esperan una versión nueva.</li>
+        <li>Títulos de las páginas de recursos a 62 letras como máximo. Pruebas nuevas: <code>node tools/probar-worker.mjs</code>.</li>
+      </ul></div>
     <div class="hito"><div class="fecha">4 dic</div><strong>4 videos virales hechos con Xtarify (45-60 s)</strong>
       <ul>
         <li>Videos animados sin cara, 9:16, voz «Creador viral», 25 créditos cada uno (100 en total): WHATSAPP (48,7 s), PRIORIDAD (51,1 s), DOCUMENTOS (46,3 s) y CHAT (54,8 s). Cada CTA lleva a su recurso de <code>/recursos</code>.</li>

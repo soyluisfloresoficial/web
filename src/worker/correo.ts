@@ -17,6 +17,8 @@ export interface EnvCorreo {
   CORREO_REMITENTE?: string;
   /** Opcional: a dónde llegan los avisos de reservas. Por defecto, hola@. */
   CORREO_AVISOS?: string;
+  /** Secreto propio para firmar los enlaces de los correos (firmas.ts). */
+  FIRMA_ENLACES?: string;
 }
 
 export function correoAvisos(env: EnvCorreo): string {
